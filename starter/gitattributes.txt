@@ -1,0 +1,5 @@
+# The same line endings on every computer
+* text=auto eol=lf
+
+# Windows scripts keep Windows line endings
+*.cmd text eol=crlf

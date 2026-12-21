@@ -1,0 +1,51 @@
+{
+  "levels": {
+    "best": {
+      "use_for": "Hard code, design, sign-in and data rules, judging large jobs",
+      "claude": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "codex": {
+        "model": "gpt-6.3-astra",
+        "effort": "medium"
+      }
+    },
+    "standard": {
+      "use_for": "Most building, testing, writing and research",
+      "claude": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "codex": {
+        "model": "gpt-6.2-sol",
+        "effort": "medium"
+      }
+    },
+    "quick": {
+      "use_for": "Finding files, renaming, lists, simple repeat steps",
+      "claude": {
+        "model": "haiku",
+        "effort": null
+      },
+      "codex": {
+        "model": "gpt-6-luna",
+        "effort": "medium"
+      }
+    }
+  },
+  "roles": [
+    {"name":"product-designer","level":"best","edits":true,"description":"Decides who a screen or feature is for, the flow, and what to cut. Use before building a new app or a big feature, or when something is confusing.","first":"either","why":"No scoreboard result yet"},
+    {"name":"ui-designer","level":"best","edits":true,"description":"Designs and builds the look inside the family look: layout, states, motion, phone and PC. Runs the taste check. Use for anything on screen that has to look good.","first":"either","why":"No scoreboard result yet"},
+    {"name":"front-end-developer","level":"standard","edits":true,"description":"Builds pages, components and forms in Next.js and TypeScript, and makes them fast in the browser.","first":"either","why":"Either for routine screens. Use best for tricky shared state."},
+    {"name":"back-end-developer","level":"standard","edits":true,"description":"Builds the Postgres database, sign-in, APIs, file storage, live updates and timed jobs, so they work at home and in the cloud.","first":"either","why":"Either for routine code. Use best for sign-in, data moves and architecture."},
+    {"name":"writer","level":"standard","edits":true,"description":"Writes words on screen, error messages, help, store text and release notes. Use for any words a user reads.","first":"local","why":"Free first drafts; either side edits"},
+    {"name":"security","level":"best","edits":false,"description":"Checks sign-in, keys, who can see whose data, database rules and what the internet can reach. Use on anything with accounts, sharing, uploads or payments, and before every public release.","first":"other","why":"The side that didn't build it"},
+    {"name":"hosting","level":"standard","edits":true,"description":"Runs the app: preview links, checks, releases, Docker at home, cloud servers, backups, errors in production, and what each size costs.","first":"either","why":"Mostly scripts, settings and measuring"},
+    {"name":"market-scout","level":"standard","edits":false,"description":"Before an app is built, finds what is already out there, whether it is free or better, and the gap worth winning, or says to skip it.","first":"either","why":"Whichever has more usage left"},
+    {"name":"business-and-launch","level":"standard","edits":true,"description":"Works out who pays, price, cost per user, break-even, store listings, launch, first users and the legal basics.","first":"either","why":"No scoreboard result yet"},
+    {"name":"tester","level":"standard","edits":true,"description":"Checks a finished change it didn't build: proof, odd cases, bugs, then PASS or SEND BACK. Use after building on medium and large jobs.","first":"other","why":"The side that didn't build it"},
+    {"name":"reviewer","level":"best","edits":false,"description":"Final judgement on large or costly work, after the tester: right thing, right look, built well. Says PASS or SEND BACK.","first":"other","why":"The side that didn't build it"},
+    {"name":"tool-scout","level":"standard","edits":false,"description":"Finds the one best tool or method for a problem, checking price, licence and safety. Also re-checks the toolkit once a month.","first":"either","why":"Whichever has more usage left"}
+  ]
+}

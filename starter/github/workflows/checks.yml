@@ -1,0 +1,30 @@
+# Builds and tests the app on GitHub's machines, for every pull request. Never on the owner's PC.
+name: Checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Is there an app yet?
+        id: app
+        run: if [ -f package-lock.json ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "No package-lock.json yet, so nothing to build"; fi
+      - uses: actions/setup-node@v7
+        if: steps.app.outputs.ready
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install, check, test and build
+        if: steps.app.outputs.ready
+        run: |
+          npm ci
+          npm run lint --if-present
+          npm run typecheck --if-present
+          npm test --if-present
+          npm run build --if-present
