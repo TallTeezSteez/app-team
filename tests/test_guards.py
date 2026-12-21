@@ -1,0 +1,205 @@
+"""The free checks that keep private words, old looks and dead keys out."""
+import io
+import json
+import sys
+import unittest
+from contextlib import redirect_stdout
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+from test_team import AppCase, ROOT, git
+import keys
+import look
+import privacy
+
+LIST = ["Sample Person", "Harbor Bakery", "ab"]
+
+
+class Privacy(AppCase):
+    def setUp(self):
+        super().setUp()
+        self.put("README.md", "start\n")
+        self.save("start")
+        git(self.app, "checkout", "-b", "job")
+
+    def save(self, message, email="1+me@users.noreply.github.com"):
+        git(self.app, "add", "-A")
+        git(self.app, "-c", f"user.email={email}", "commit", "--allow-empty", "-m", message)
+
+    def found(self, base="main", private=LIST, text=""):
+        return [line for kind, line in privacy.check(self.app, base, private, text) if kind == "FAIL"]
+
+    def test_patterns(self):
+        search = privacy.matcher(LIST)
+        for line in ("mail pat.smith@" + "gmail.com", "C:\\Users\\" + "pat\\Projects", "/home/" + "pat/app", "c:/users/" + "pat/x", "http://192.168." + "1.20:8080",
+                     "10.0." + "0.5", "call 415-" + "867-5309", "by SAMPLE_PERSON", "sample  person's app", "harbor-bakery.png"):
+            self.assertTrue(privacy.wrong(line, search), line)
+        for line in ("you@example.com", "\\n@AGENTS.md", "git@github.com:sample/kitchen.git", "1+me@users.noreply.github.com", "C:\\Users\\you\\app", "/home/node/app", "/Users/<name>/x",
+                     "import x from '@scope/part@1.2.3'", "version 10.0.1", "127.0.0.1", "call 415-555-0134", "2026-12-21", "samplepersonal", "an ab test",
+                     "https://user:pw@db.example.com", "npm i left@1.0.0"):
+            self.assertEqual(privacy.wrong(line, search), "", line)
+
+    def test_only_new_lines_count_until_it_goes_public(self):
+        git(self.app, "checkout", "main")
+        self.put("old.md", "one\nSample Person\n")
+        self.save("old")
+        git(self.app, "checkout", "-B", "job")
+        self.put("new.md", "a\nb\nHarbor Bakery\n")
+        self.save("new")
+        self.assertEqual(self.found(), ["new.md:3 has a word from the private list"])
+        self.assertEqual(len(self.found(base=None)), 2)
+
+    def test_it_never_says_the_word(self):
+        self.put("Sample Person/a.md", "Sample Person " + "pat@" + "bakery.co\n")
+        self.save("for Sample Person")
+        out = " ".join(self.found(text="hi Sample Person"))
+        for word in "sample", "person", "bakery.co":
+            self.assertNotIn(word, out.lower().replace("personal", ""))
+        self.assertIn("The name of ***/a.md", out)
+        self.assertIn("The message of commit", out)
+        self.assertIn("The pull request's own text", out)
+
+    def test_commits_need_the_noreply_address(self):
+        self.save("a", email="pat@" + "bakery.co")
+        self.assertIn("real email address", self.found()[0])
+
+    def test_a_removed_word_still_shows_before_going_public(self):
+        """The file is clean now, but the message of an old commit isn't."""
+        self.save("Sample Person's list")
+        self.save("later")
+        self.assertIn("The message of commit", self.found(base=None)[0])
+
+    def test_marked_lines_are_fine_but_never_for_private_words(self):
+        self.put("a.md", "192.168." + "1.1 privacy: ok\nSample Person privacy: ok\n")
+        self.save("a")
+        self.assertEqual(self.found(), ["a.md:2 has a word from the private list"])
+
+    def test_licences_and_lock_files_may_hold_the_makers_address(self):
+        self.put("LICENSE", "by someone@" + "maker.org\n")
+        self.put("package-lock.json", "someone@" + "maker.org\n")
+        self.save("a")
+        self.assertEqual(self.found(), [])
+
+    def test_the_list_comes_from_the_secret_or_this_pc(self):
+        path = Path(self.app.parent, "words.txt")
+        with mock.patch.object(privacy, "WORDS", path), mock.patch.dict("os.environ", {"PRIVATE_WORDS": ""}):
+            self.assertIsNone(privacy.words())
+            self.assertIn("LOOK", [kind for kind, _ in privacy.check(self.app, "main", privacy.words())])
+            path.write_text("# note\n\n  Sample   Person \n", encoding="utf-8-sig")
+            self.assertEqual(privacy.words(), ["Sample Person"])
+            with mock.patch.dict("os.environ", {"PRIVATE_WORDS": "One\nTwo"}):
+                self.assertEqual(privacy.words(), ["One", "Two"])
+
+    def test_the_command_fails_out_loud(self):
+        self.put("a.md", "Sample Person\n")
+        self.save("a")
+        out = io.StringIO()
+        with mock.patch.object(privacy, "words", return_value=LIST), mock.patch.object(Path, "cwd", return_value=self.app), \
+                mock.patch.object(sys, "argv", ["privacy.py"]), redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            privacy.main()
+        self.assertEqual(stop.exception.code, 1)
+        self.assertTrue(out.getvalue().endswith("FAIL  personal info\n"))
+
+
+class Look(AppCase):
+    def setUp(self):
+        super().setUp()
+        self.home = self.app.parent / "theme"
+        self.home.mkdir()
+        for name, text in (("README.md", "# Look\nVersion 2026-12-16\n"), ("tokens.css", ":root { --a: #fff; }\n"), ("parts/button.css", "x")):
+            path = self.home / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.put("package.json", "{}")
+        self.save("start")
+
+    def save(self, message):
+        git(self.app, "add", "-A")
+        git(self.app, "commit", "--allow-empty", "-m", message)
+
+    def copy(self):
+        with mock.patch("builtins.print"):
+            look.update(self.app, self.home)
+        self.save("look")
+        git(self.app, "checkout", "-B", "job")
+
+    def found(self, newest="2026-12-16"):
+        return [f"{kind} {text}" for kind, text in look.check(self.app, "main", newest)]
+
+    def test_versions(self):
+        self.assertIn("LOOK This app doesn't have the family look", self.found()[0])
+        self.copy()
+        self.assertEqual(self.found(), [])
+        self.assertIn("FAIL This app has look 2026-12-16, and 2027-01-02 is out", self.found("2027-01-02")[0])
+        self.assertIn("LOOK This app has look 2026-12-16, newer", self.found("2026-11-30")[0])
+        self.assertIn("LOOK Couldn't read", self.found("")[0])
+        self.assertLess(look.order("1.9.0"), look.order("1.10.0"))
+
+    def test_a_change_inside_the_app_fails(self):
+        self.copy()
+        path = self.app / "theme/tokens.css"
+        lines = path.read_bytes().replace(b"\r\n", b"\n")
+        for data in lines, lines.replace(b"\n", b"\r\n"):  # another PC's line endings aren't a change
+            path.write_bytes(data)
+            self.assertEqual(self.found(), [])
+        self.put("theme/tokens.css", ":root { --a: #000; }\n")
+        self.assertIn("changed inside this app, like theme/tokens.css", self.found()[0])
+
+    def test_update_removes_only_what_it_brought(self):
+        self.copy()
+        self.put("theme/mine.css", "mine")
+        self.save("mine")
+        (self.home / "parts/button.css").unlink()
+        (self.home / "README.md").write_text("Version 2027-01-02\n", encoding="utf-8")
+        self.copy()
+        self.assertFalse((self.app / "theme/parts/button.css").exists())
+        self.assertTrue((self.app / "theme/mine.css").exists())
+        self.put("theme/tokens.css", "unsaved")
+        with self.assertRaises(SystemExit):
+            self.copy()
+
+    def test_written_by_hand(self):
+        for line in ("color: #ff0000;", "background: rgb(1 2 3);", '<p style={{ color: "#fff" }}>', 'className="bg-[#123456]"', "font-family: Inter, sans-serif;",
+                     'import { Inter } from "next/font/google"', "font-size: 13px;", 'className="text-[13px]"', "fontSize: 13,"):
+            self.assertTrue(look.by_hand(line), line)
+        for line in ("color: var(--text);", "font-family: var(--font);", "font-size: var(--text-2);", 'href="#add"', 'href={"#add"}', '<Link to="#fee">', "// fixes #123", "#nav { display: none }",
+                     'className="text-sm bg-panel"', "font: inherit;", "color: #ff0000; /* look: ok, the user's own label color */"):
+            self.assertEqual(look.by_hand(line), "", line)
+
+    def test_only_new_lines_in_the_app_count(self):
+        self.put("src/old.css", "a { color: #111111; }\n")
+        self.copy()
+        self.put("src/new.css", "a { color: #222222; }\n")
+        self.put("tests/a.test.ts", 'const a = "#333333"\n')
+        self.save("new")
+        self.assertEqual(len(self.found()), 1)
+        self.assertIn("src/new.css:1 writes its own color", self.found()[0])
+        self.assertEqual(len(look.lines(self.app, None)), 2)
+
+
+class Keys(unittest.TestCase):
+    TODAY = date(2026, 12, 21)
+
+    def soon(self, *rows):
+        head = "# Keys\n\n| Key | Used by | Saved in | Runs out | How to replace it |\n|---|---|---|---|---|\n"
+        return list(keys.soon(head + "\n".join(rows) + "\n", self.TODAY))
+
+    def test_warns_two_weeks_before(self):
+        row = "| `Sample - Google - Client Secret` | sample | 1Password | {} | Steps |"
+        self.assertEqual(self.soon(row.format("2027-01-05"), row.format("never")), [])
+        self.assertIn("runs out in 14 days, on 2027-01-04", self.soon(row.format("2027-01-04"))[0])
+        self.assertIn("runs out today", self.soon(row.format("2026-12-21"))[0])
+        self.assertIn("ran out on 2026-12-20", self.soon(row.format("2026-12-20"))[0])
+
+    def test_a_row_it_cannot_read_is_named_not_skipped(self):
+        for row, words in (("| Google secret | a | b | never | c |", "should be named"), ("| A - B - C | a | b | next summer | c |", "needs a date"),
+                           ("| A - B - C | a | never |", "needs 5 cells")):
+            self.assertIn(words, self.soon(row)[0])
+
+    def test_the_guides_own_table_is_right(self):
+        self.assertEqual([wrong for *_, wrong in keys.read((ROOT / "team/shared/keys.md").read_text(encoding="utf-8"))], [""])
+
+
+if __name__ == "__main__":
+    unittest.main()

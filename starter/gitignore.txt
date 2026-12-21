@@ -1,0 +1,30 @@
+# Made again by itself
+node_modules/
+.next/
+dist/
+out/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts
+*.log
+__pycache__/
+*.pyc
+
+# Stays on this PC
+.env
+.env.*
+!.env.example
+proof/
+backups/
+.vercel/
+.claude/settings.local.json
+
+# Skills from others: skills-lock.json brings them back
+.agents/skills/*
+.claude/skills/*
+!.agents/skills/team*/
+!.agents/skills/brief/
+!.claude/skills/team*/
+!.claude/skills/brief/
