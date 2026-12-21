@@ -3,7 +3,7 @@
 
     .team/run.cmd precheck.py                         check this branch against the main version
     .team/run.cmd precheck.py --allow src docs        also check it stayed inside these folders
-    .team/run.cmd precheck.py --pr 108                before merging: checked by someone else, on the board, checks green?
+    .team/run.cmd precheck.py --pr 108                before merging: checked by someone else, on the board, checks green, nothing private?
 
 FAIL has to be fixed. LOOK needs a person or the Lead to decide. Exit code 1 means at least one FAIL.
 """
@@ -20,15 +20,13 @@ from cleanup import git, main_branch, nice, real_size  # noqa: E402
 BIG = 5_000_000
 PROOF = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".mp4", ".mov", ".webm", ".avi"}  # fine when the app itself uses them
 ART = re.compile(r"(^|/)(?:public|assets|static|site|theme|icons|src)/")
-TEXT = {".md", ".txt", ".py", ".json", ".toml", ".yml", ".yaml", ".cmd", ".ps1", ".cjs", ".mjs", ".js", ".jsx", ".ts", ".tsx",
-        ".sh", ".css", ".html", ".sql", ".prisma", ".rs", ".cs", ".example", ".xml", ".env"}
 LEFTOVER = re.compile(r"(^|/)TMP_|(^|[/_.-])wip\d*([/_.-]|$)|final_?v\d|\.orig$| - Copy|(^|/)(?:__pycache__|node_modules|\.next)/", re.I)
 SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bsk-[A-Za-z0-9_-]{32,}|\bAKIA[0-9A-Z]{16}\b"
                     r"|\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/=]{20,}|\bAIza[\w-]{35}|\bGOCSPX-[\w-]{20,}|\bnpm_[A-Za-z0-9]{36}|\bnapi_[a-z0-9]{40,}"
                     r"|\bpostgres(?:ql)?://[^\s:/@]+:[^\s@$<{]+@(?!localhost|127\.0\.0\.1|db\b|postgres\b|[\w.-]*example)[\w.-]+", re.I)
 ENV = re.compile(r"(^|/)\.env(?:\.(?!example$|sample$)[\w.-]+)?$")
-DATABASE = re.compile(r"(^|/)(?:migrations?|drizzle)/|\.sql$|(^|/)schema\.prisma$", re.I)
-GUARD = re.compile(r"(^|/)(?:auth|middleware|proxy|permissions?|billing|payments?|stripe|webhooks?)(?:[/.-]|$)", re.I)
+DATABASE = re.compile(r"(^|/)(?:db|database|migrations?|drizzle|prisma|supabase)/|\.sql$|(^|/)schema\.\w+$", re.I)
+GUARD = re.compile(r"(^|/)(?:auth|session|sign-?in|sign-?up|login|passwords?|passkeys?|access|roles?|members?|invites?|sharing|share|middleware|proxy|permissions?|billing|payments?|checkout|stripe|webhooks?)(?:[/.-]|$)", re.I)
 
 
 # The line the Lead writes in the pull request once the work is checked.
@@ -82,8 +80,9 @@ def check(root, base, allow=()):
             stored = git(root, "cat-file", "-s", f"HEAD:{name}").strip()
             if not stored.isdigit() or int(stored) > BIG or "filter: lfs" not in git(root, "check-attr", "filter", "--", name):
                 found.append(("FAIL", f"{name} is {nice(path.stat().st_size)} and isn't in big-file storage (Git LFS)"))
-        if path.suffix.lower() in TEXT and path.stat().st_size < BIG:
-            text = path.read_text(encoding="utf-8", errors="ignore")
+        data = path.read_bytes() if path.stat().st_size < BIG else b"\0"
+        if b"\0" not in data[:8000]:  # text, whatever it's called
+            text = data.decode("utf-8", "ignore").replace("\r\n", "\n")
             if re.search(r"^<{7} ", text, re.M) and re.search(r"^>{7} ", text, re.M):
                 found.append(("FAIL", f"{name} still has merge conflict marks"))
             if SECRET.search(text):
@@ -140,11 +139,16 @@ def signed_off(text, head):
     return found
 
 
+def ours(root):
+    import board  # it needs this file first
+    return board.own(root)
+
+
 def pull_request(root, number):
     """The pull request's text with its comments, and its newest commit."""
     def ask(path):
         run = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/{path}"], cwd=root, capture_output=True,
-                             text=True, encoding="utf-8", errors="replace")
+                             text=True, encoding="utf-8", errors="replace", env=ours(root))
         if run.returncode:
             sys.exit(f"Couldn't read pull request {number}: {run.stderr.strip()[:200]}")
         return json.loads(run.stdout)
@@ -168,18 +172,48 @@ def pull_request(root, number):
     return "\n".join(bodies), pull["head"]["sha"], pull["head"].get("ref", "")
 
 
-def green(root, head):
-    """Did GitHub's own checks finish and pass on this commit?"""
-    run = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/commits/{head}/check-runs?per_page=100"], cwd=root,
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+def expected(root):
+    """The names of the workflows here that run on every pull request."""
+    for path in sorted((root / ".github/workflows").glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        name = re.search(r"^name:\s*[\"']?(.+?)[\"']?\s*$", text, re.M)
+        block = re.search(r"^( *)pull_request:.*(?:\n\1 +.*)*", text, re.M)  # with everything indented under it
+        if (block or re.search(r"^on:.*\bpull_request\b", text, re.M)) and not (block and re.search(r"^\s+(?:paths|branches)(?:-ignore)?:", block.group(), re.M)):
+            yield name.group(1) if name else f".github/workflows/{path.name}"
+
+
+def green(root, number, head):
+    """Did every check on this pull request finish and pass, and did each one we expect run at all?"""
+    run = subprocess.run(["gh", "pr", "view", str(number), "--json", "headRefOid,statusCheckRollup"], cwd=root, capture_output=True, text=True,
+                         encoding="utf-8", errors="replace", env=ours(root))
     if run.returncode:
-        return [("FAIL", "Couldn't read GitHub's checks for this commit")]
-    runs = json.loads(run.stdout)["check_runs"]
-    busy = [r["name"] for r in runs if r["status"] != "completed"]
-    bad = [r["name"] for r in runs if r["status"] == "completed" and r["conclusion"] not in ("success", "neutral", "skipped")]
-    if not runs:
-        return [("FAIL", "GitHub has run no checks on this commit")]
-    return [("FAIL", f"GitHub's check '{name}' didn't pass") for name in bad] + [("FAIL", f"GitHub's check '{name}' is still running") for name in busy]
+        return [("FAIL", "Couldn't read GitHub's checks for this pull request")]
+    answer = json.loads(run.stdout)
+    if answer["headRefOid"] != head:
+        return [("FAIL", "Someone pushed to this pull request just now. Check it again")]
+    found, ran = [], set()
+    for item in answer["statusCheckRollup"] or []:
+        name = item.get("name") or item.get("context")
+        state = (item.get("conclusion") or item.get("status") or item.get("state") or "").upper()
+        ran.add(item.get("workflowName"))
+        if state in ("QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED", "EXPECTED"):
+            found.append(("FAIL", f"GitHub's check '{name}' is still running"))
+        elif state not in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+            found.append(("FAIL", f"GitHub's check '{name}' didn't pass"))
+    missing = [name for name in expected(root) if name not in ran]
+    found += [("FAIL", f"GitHub's check '{name}' never ran on this pull request") for name in missing]
+    return found or ([] if ran else [("FAIL", "GitHub has run no checks on this pull request")])
+
+
+def nothing_private(root, number, head):
+    """The personal info check again, from this PC, with the owner's own word list. GitHub doesn't give that list to a
+    stranger's pull request, and a pull request could change the check that runs there."""
+    import privacy  # it needs this file first
+    git(root, "fetch", "--quiet", "origin", f"refs/pull/{number}/head")
+    base = main_branch(root)
+    if not base or not git(root, "merge-base", base, head).strip():
+        return [("FAIL", "Couldn't get this pull request's changes to look for personal info. Run: git fetch origin")]
+    return [("FAIL" if "word list" in text else kind, text) for kind, text in privacy.check(root, base, privacy.words(), head=head)]
 
 
 def on_board(root, branch, gate=False):
@@ -215,7 +249,7 @@ def main():
     root = Path(top).resolve()
     if args.pr:
         text, head, branch = pull_request(root, args.pr)
-        found = signed_off(text, head) + green(root, head) + on_board(root, branch, gate=True)
+        found = signed_off(text, head) + green(root, args.pr, head) + nothing_private(root, args.pr, head) + on_board(root, branch, gate=True)
         for kind, text in found:
             print(f"{kind}  {text}")
         failed = any(kind == "FAIL" for kind, _ in found)

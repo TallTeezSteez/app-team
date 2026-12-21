@@ -2,10 +2,10 @@
 """Keep personal info out of the code. Checks what a branch adds, its commit messages and who they're from.
 
     .team/run.cmd privacy.py             what this branch adds
-    .team/run.cmd privacy.py --all       every file and every commit: before a repo goes public
+    .team/run.cmd privacy.py --all       every file, and every version it ever had: before a repo goes public
     .team/run.cmd privacy.py --words     make and show the private word list on this PC
 
-Two parts. Patterns, like email addresses, home addresses on a network and folders from a PC, are the same for everyone.
+A word that was added and taken out again still counts, because its history goes along. Two parts. Patterns, like email addresses, home addresses on a network and folders from a PC, are the same for everyone.
 The owner's own words (names, workplace, street) are in a list outside every repo, because a list in here would publish
 them. On GitHub the list comes from the secret PRIVATE_WORDS. It says where it found something, never which word.
 A false alarm from a pattern? Put "privacy: ok" on that line. That doesn't work for a private word.
@@ -60,17 +60,44 @@ def shown(name, search):
     return search.sub("***", name) if search else name
 
 
-def added(root, base):
+DIFF = ("--unified=0", "--no-color", "--no-ext-diff", "--no-renames")
+
+
+def added(root, base, head="HEAD"):
     """(file, line number, text) for every line this branch adds."""
-    name, number = "", 0
-    for line in git(root, "-c", "core.quotepath=off", "diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames",
-                    f"{base}...HEAD").split("\n"):
-        if line.startswith("+++ "):
+    for _, name, number, line in read(git(root, "-c", "core.quotepath=off", "diff", *DIFF, f"{base}...{head}")):
+        yield name, number, line
+
+
+def older(root, base, head="HEAD"):
+    """The same for each commit by itself, as (commit, file, text). It also has what a later commit took out."""
+    which = [f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]
+    for commit, name, _, line in read(git(root, "-c", "core.quotepath=off", "log", "-p", "--root", "--format=%x00%h", *DIFF, *which)):
+        yield commit, name, line
+
+
+def paths(root, base, head="HEAD"):
+    """Every file name, also of empty files and pictures, and names that are gone again."""
+    which = [f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]
+    found = git(root, "log", "--name-only", "--root", "--no-renames", "-z", "--format=", *which)
+    found += "\0" + (git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}") if base else git(root, "ls-files", "-z"))
+    return sorted(set(filter(None, (name.strip("\n") for name in found.split("\0")))))
+
+
+def read(text):
+    """(commit, file, line number, line) for every added line in what git diff or git log -p says."""
+    commit, name, number = "", "", 0
+    for line in text.split("\n"):
+        if line.startswith("\0"):
+            commit, name = line[1:], ""
+        elif line.startswith("diff --git "):
+            name = ""
+        elif line.startswith("+++ ") and not name:
             name = line[6:].rstrip("\t\r") if line.startswith("+++ b/") else ""
         elif line.startswith("@@"):
             number = int(re.search(r"\+(\d+)", line).group(1))
         elif line.startswith("+") and name:
-            yield name, number, line[1:]
+            yield commit, name, number, line[1:]
             number += 1
 
 
@@ -84,24 +111,32 @@ def everything(root):
                     yield name, number, line
 
 
-def check(root, base=None, private=None, text=""):
+def check(root, base=None, private=None, text="", head="HEAD"):
     """Problems as (FAIL or LOOK, text). No base means the whole repo with its history. text is a pull request's own words."""
     search, found, seen = matcher(private), [], set()
-    for name, number, line in added(root, base) if base else everything(root):
-        if name not in seen:
-            seen.add(name)
-            kind = wrong(name, search, False)
-            if kind:
-                found.append(f"The name of {shown(name, search)} has {kind}")
+    for name in paths(root, base, head):
+        kind = wrong(name, search, False)
+        if kind:
+            found.append(f"The name of {shown(name, search)} has {kind}")
+    for name, number, line in added(root, base, head) if base else everything(root):
         kind = wrong(line, search, not SKIP.search(name))
         if kind:
+            seen.add((name, line.strip()))
             found.append(f"{shown(name, search)}:{number} has {kind}")
-    # Each commit as: id, NUL, both email addresses, NUL, message, end mark
-    log = git(root, "log", "--format=%h%x00%ae %ce%x00%B%x01", f"{base}..HEAD" if base else "HEAD")
+    for commit, name, line in older(root, base, head):
+        kind = "" if (name, line.strip()) in seen else wrong(line, search, not SKIP.search(name))
+        if kind:
+            seen.add((name, line.strip()))
+            found.append(f"An older version of {shown(name, search)}, in commit {commit}, has {kind}. Taking it out later doesn't help: "
+                         "start again from a clean commit")
+    # Each commit as: id, NUL, both email addresses, NUL, both names, NUL, message, end mark
+    log = git(root, "log", "--format=%h%x00%ae %ce%x00%an, %cn%x00%B%x01", *([f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]))
     for entry in filter(str.strip, log.split("\x01")):
-        commit, people, message = entry.strip("\n").split("\0")
+        commit, people, signed, message = entry.strip("\n").split("\0")
         if any(PATTERNS["an email address"].search(person) for person in people.split()):
             found.append(f"Commit {commit} is signed with a real email address. Use GitHub's noreply one")
+        elif search and (search.search(people) or search.search(signed)):
+            found.append(f"Commit {commit} is signed with a word from the private list")
         kind = next(filter(None, (wrong(line, search) for line in message.splitlines())), "")
         if kind:
             found.append(f"The message of commit {commit} has {kind}")

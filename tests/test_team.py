@@ -153,6 +153,47 @@ class Install(AppCase):
         self.assertEqual((self.app / ".claude/skills/brief/SKILL.md").read_text(encoding="utf-8"), "mine")
         self.assertFalse((self.app / ".agents/skills/brief").exists())
 
+    def test_a_rule_added_inside_the_teams_part_is_not_lost(self):
+        install.install(self.app)
+        for name in "AGENTS.md", "CLAUDE.md":
+            path = self.app / name
+            before = path.read_text(encoding="utf-8")
+            if install.END not in before:
+                continue
+            path.write_text(before.replace(install.END, "- never delete photos\n" + install.END), encoding="utf-8")
+            for check in True, False:
+                with self.assertRaises(SystemExit) as stop:
+                    install.install(self.app, check)
+                self.assertIn("so they stay", str(stop.exception))
+            self.assertIn("never delete photos", path.read_text(encoding="utf-8"))
+            path.write_text(before, encoding="utf-8")
+        with mock.patch.object(install, "agents_md", lambda text: install.marked(text, "AGENTS.md", "newer")):
+            self.assertEqual(install.install(self.app)["updated"], ["AGENTS.md"])
+        self.assertIn("newer", (self.app / "AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_the_apps_own_file_stays_its_own_even_when_it_says_the_same(self):
+        self.put(".claude/agents/tester.md", install.build()[".claude/agents/tester.md"])
+        install.install(self.app)
+        newer = dict(install.build())
+        newer[".claude/agents/tester.md"] += "new"
+        with mock.patch.object(install, "build", return_value=newer):
+            self.assertEqual(install.install(self.app)["kept"], [".claude/agents/tester.md"])
+        del newer[".claude/agents/tester.md"]
+        with mock.patch.object(install, "build", return_value=newer):
+            install.install(self.app)
+        self.assertTrue((self.app / ".claude/agents/tester.md").exists())
+
+    def test_nothing_to_do_writes_nothing_and_a_new_version_shows(self):
+        install.install(self.app)
+        path = self.app / install.MANIFEST
+        os.utime(path, (1, 1))
+        install.install(self.app)
+        self.assertEqual(path.stat().st_mtime, 1)
+        self.put(install.MANIFEST, path.read_text(encoding="utf-8").replace('"version": "', '"version": "0.0.'))
+        for check in True, False:
+            self.assertEqual(install.install(self.app, check)["updated"], [install.MANIFEST])
+        self.assertFalse(any(install.install(self.app).values()))
+
     def test_edited_team_file_is_kept_and_untouched_one_updates(self):
         install.install(self.app)
         self.put(".team/rules.md", "edited")
@@ -238,6 +279,19 @@ class Cleanup(AppCase):
         git(self.app, "add", "-f", ".next/keep.js")
         self.clean("build")
         self.assertTrue(other.exists())
+
+    def test_another_project_inside_is_never_touched(self):
+        """A work copy in a folder this project ignores still holds somebody's work."""
+        self.put("a.txt")
+        git(self.app, "add", ".")
+        git(self.app, "commit", "-m", "x")
+        git(self.app, "worktree", "add", ".next/copy", "-b", "other")
+        inside = [self.app / ".next/copy/a.txt", self.put(".next/copy/old.log", days_old=30)]
+        beside = self.put("copies/site/old.log", days_old=30)
+        git(self.app / "copies/site", "init")
+        self.clean()
+        for path in [*inside, beside]:
+            self.assertTrue(path.exists(), path)
 
     def test_never_follows_a_link_out(self):
         outside = self.app.parent / "outside"
@@ -374,18 +428,42 @@ class Precheck(AppCase):
         self.save("name")
         self.assertIn("src/a.ts:1 has a word from the private list", self.result()[1])
 
-    def test_github_checks_have_to_be_green(self):
-        def ask(*runs, code=0):
-            answer = mock.Mock(returncode=code, stdout=json.dumps({"check_runs": [dict(zip(("name", "status", "conclusion"), r)) for r in runs]}))
-            with mock.patch.object(precheck.subprocess, "run", return_value=answer):
-                return " ".join(text for _, text in precheck.green(self.app, "abc"))
+    def test_keys_are_found_whatever_the_file_is_called(self):
+        self.put("deploy_key", "-----BEGIN OPENSSH " + "PRIVATE KEY-----\nabc\n")
+        self.save("key")
+        self.assertIn("deploy_key looks like it holds a key", self.result()[1])
 
-        good = ("app", "completed", "success")
-        self.assertEqual(ask(good, ("extra", "completed", "skipped")), "")
-        self.assertIn("'privacy' didn't pass", ask(good, ("privacy", "completed", "failure")))
-        self.assertIn("still running", ask(good, ("privacy", "in_progress", None)))
-        self.assertIn("no checks", ask())
+    def test_github_checks_have_to_be_green(self):
+        self.put(".github/workflows/app.yml", "name: App\non:\n  pull_request:\n  push:\n    branches: [main]\n")
+        self.put(".github/workflows/docs.yml", "name: Docs\non:\n  pull_request:\n    paths: [docs]\n")
+        self.put(".github/workflows/nightly.yml", "name: Nightly\non:\n  schedule:\n    - cron: '0 1 * * *'\n")
+
+        def ask(*runs, code=0, head="abc"):
+            rollup = [dict(zip(("name", "workflowName", "status", "conclusion"), r)) if len(r) == 4 else dict(zip(("context", "state"), r)) for r in runs]
+            answer = mock.Mock(returncode=code, stdout=json.dumps({"headRefOid": head, "statusCheckRollup": rollup}))
+            with mock.patch.object(precheck.subprocess, "run", return_value=answer), mock.patch.object(precheck, "ours", return_value=None):
+                return " ".join(text for _, text in precheck.green(self.app, 1, "abc"))
+
+        good = ("app", "App", "COMPLETED", "SUCCESS")
+        self.assertEqual(ask(good, ("extra", "Docs", "COMPLETED", "SKIPPED"), ("Vercel", "SUCCESS")), "")
+        self.assertIn("'privacy' didn't pass", ask(good, ("privacy", "Team", "COMPLETED", "FAILURE")))
+        self.assertIn("'Vercel' didn't pass", ask(good, ("Vercel", "FAILURE")))
+        self.assertIn("still running", ask(good, ("privacy", "Team", "IN_PROGRESS", "")))
+        self.assertIn("'App' never ran", ask(("other", "Other", "COMPLETED", "SUCCESS")))
+        self.assertIn("'App' never ran", ask())
+        self.assertIn("just now", ask(good, head="def"))
         self.assertIn("Couldn't read", ask(good, code=1))
+
+    def test_a_pull_request_is_checked_here_with_the_private_list(self):
+        self.put("a.md", "Sample Person\n")
+        self.save("a")
+        head = cleanup.git(self.app, "rev-parse", "HEAD").strip()
+        self.assertIn("private list", precheck.nothing_private(self.app, 1, head)[0][1])
+        git(self.app, "checkout", "main")
+        self.assertIn("private list", precheck.nothing_private(self.app, 1, head)[0][1])
+        with mock.patch.object(precheck_privacy, "words", return_value=None):
+            self.assertIn("FAIL", [kind for kind, text in precheck.nothing_private(self.app, 1, head) if "word list" in text])
+        self.assertEqual(precheck.nothing_private(self.app, 1, "0" * 40)[0][0], "FAIL")
 
     def test_sign_off_line(self):
         head = "abc1234" + "0" * 33

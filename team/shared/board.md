@@ -20,7 +20,7 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | He answered, here or in any chat | `--answered "words from the question" --by NAME` |
 | A step of the goal is proven | `--goal "words from the step" --by NAME` |
 | You're a helper and your part is finished | `--note JOB "what's done, commit, what wasn't tested"` |
-| This repo holds more than one app | `--app NAME`, with any of these. The names are in `.team/app.json` |
+| This repo holds more than one app | `--app NAME`, with any of these. The names are in `.team/app.json`, and its pages are called `repo/name` |
 
 - **Taken already?** The script won't let you start it by accident. If its thread is still working, stop and tell the owner. Not sure? Look up its thread in T3 Code (`t3_thread_search`). If it stopped or he sent you, take it over with `--from`, after reading its issue and last commit. Then it's yours to finish: the open steps, the checks and `--done`.
 - **Stopping unfinished:** push the branch, then use `--update`. Put the details in a comment on the job's issue: latest commit, what passed, what's stuck, the next step.

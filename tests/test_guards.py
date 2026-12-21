@@ -50,6 +50,32 @@ class Privacy(AppCase):
         self.assertEqual(self.found(), ["new.md:3 has a word from the private list"])
         self.assertEqual(len(self.found(base=None)), 2)
 
+    def test_a_word_that_was_taken_out_again_still_counts(self):
+        """Its history would go public with the repo."""
+        self.put("a.md", "x\nHarbor Bakery\n")
+        self.save("one")
+        self.put("a.md", "x\n")
+        self.save("two")
+        for base in "main", None:
+            self.assertEqual(len(self.found(base)), 1)
+            self.assertIn("An older version of a.md, in commit", self.found(base)[0])
+        git(self.app, "checkout", "main")
+        self.assertEqual(self.found("main"), [])
+        self.assertEqual(len(self.found(None)), 1)  # another branch would go along too
+
+    def test_names_of_empty_files_and_pictures_and_people(self):
+        self.put("harbor-bakery.txt", "")
+        (self.app / "sample_person.png").write_bytes(b"\0\1\2")
+        self.save("files")
+        for base in "main", None:
+            self.assertEqual(sorted(self.found(base)), ["The name of ***.png has a word from the private list", "The name of ***.txt has a word from the private list"])
+        git(self.app, "checkout", "-B", "job", "main")
+        self.save("a", email="1+sample.person@users.noreply.github.com")
+        self.assertIn("signed with a word from the private list", self.found()[0])
+        git(self.app, "checkout", "-B", "job", "main")
+        git(self.app, "-c", "user.name=Sample Person", "commit", "--allow-empty", "-m", "b")
+        self.assertTrue(any("signed with a word" in line for line in self.found()))
+
     def test_it_never_says_the_word(self):
         self.put("Sample Person/a.md", "Sample Person " + "pat@" + "bakery.co\n")
         self.save("for Sample Person")
@@ -146,6 +172,30 @@ class Look(AppCase):
         self.put("theme/tokens.css", ":root { --a: #000; }\n")
         self.assertIn("changed inside this app, like theme/tokens.css", self.found()[0])
 
+    def test_a_look_that_was_never_copied_with_the_script(self):
+        self.put("theme/README.md", "Version 2026-12-16\n")
+        self.put("theme/tokens.css", "a\n")
+        self.save("old way")
+        git(self.app, "checkout", "-B", "job")
+        self.assertIn("LOOK The look here wasn't copied", self.found()[0])
+        self.put("theme/tokens.css", "b\n")
+        self.save("by hand")
+        self.assertIn("FAIL This branch changes theme/ by hand", self.found()[0])
+
+    def test_a_private_word_in_a_file_name_is_covered(self):
+        self.copy()
+        self.put("src/sample-person.css", "a { color: #222222; }\n")
+        self.save("a")
+        for more in [], ["--all"]:
+            out = io.StringIO()
+            with mock.patch.object(privacy, "words", return_value=LIST), mock.patch.object(Path, "cwd", return_value=self.app), \
+                    mock.patch.object(look, "home", return_value="2026-12-16"), mock.patch.object(sys, "argv", ["look.py", *more]), redirect_stdout(out):
+                try:
+                    look.main()
+                except SystemExit:
+                    pass
+            self.assertIn("src/***.css", out.getvalue())
+
     def test_update_removes_only_what_it_brought(self):
         self.copy()
         self.put("theme/mine.css", "mine")
@@ -161,10 +211,10 @@ class Look(AppCase):
 
     def test_written_by_hand(self):
         for line in ("color: #ff0000;", "background: rgb(1 2 3);", '<p style={{ color: "#fff" }}>', 'className="bg-[#123456]"', "font-family: Inter, sans-serif;",
-                     'import { Inter } from "next/font/google"', "font-size: 13px;", 'className="text-[13px]"', "fontSize: 13,"):
+                     'import { Inter } from "next/font/google"', "color: red;", "border: 1px solid black;", 'style={{ color: "white" }}', 'className="bg-red-500"', "font: 17px Georgia;", "font-size: 13px;", 'className="text-[13px]"', "fontSize: 13,"):
             self.assertTrue(look.by_hand(line), line)
         for line in ("color: var(--text);", "font-family: var(--font);", "font-size: var(--text-2);", 'href="#add"', 'href={"#add"}', '<Link to="#fee">', "// fixes #123", "#nav { display: none }",
-                     'className="text-sm bg-panel"', "font: inherit;", "color: #ff0000; /* look: ok, the user's own label color */"):
+                     'className="text-sm bg-panel"', "font: inherit;", "font: var(--font-body);", "color: var(--red);", "background: var(--white-2);", "// the color: a red one", 'className="text-muted border-line"', "color: #ff0000; /* look: ok, the user's own label color */"):
             self.assertEqual(look.by_hand(line), "", line)
 
     def test_only_new_lines_in_the_app_count(self):

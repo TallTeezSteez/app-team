@@ -63,10 +63,23 @@ def nice(number):
     return f"{number:.1f} GB"
 
 
+def another(path):
+    """A Git project or work copy of its own. Its files are somebody's work, even in a folder this project ignores."""
+    return os.path.lexists(path / ".git")
+
+
+def holds_another(path):
+    for folder, names, _ in os.walk(path):
+        if another(Path(folder)):
+            return True
+        names[:] = [n for n in names if not is_link(Path(folder, n))]
+    return False
+
+
 def walk(root):
-    """Files in the project, without build folders or links."""
+    """Files in the project, without build folders, links or another project inside it."""
     for folder, names, files in os.walk(root):
-        names[:] = [n for n in names if n not in SKIP and not is_link(Path(folder, n))]
+        names[:] = [n for n in names if n not in SKIP and not is_link(Path(folder, n)) and not another(Path(folder, n))]
         for name in files:
             yield Path(folder, name)
 
@@ -76,7 +89,7 @@ def folders(root, known):
     found = []
     for folder, names, files in os.walk(root):
         spot = Path(folder)
-        names[:] = [n for n in names if n != ".git" and not is_link(spot / n)]
+        names[:] = [n for n in names if n != ".git" and not is_link(spot / n) and not another(spot / n)]
         if "package.json" in files:
             found += [spot / n for n in names if n in known]
         if "Cargo.toml" in files and "target" in names and "target" in known:
@@ -199,6 +212,9 @@ def remove(root, names):
             if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", str(path.relative_to(root))],
                               capture_output=True).returncode:
                 print(f"Skipped, Git doesn't ignore it, so it could be real work: {path.relative_to(root)}")
+                continue
+            if path.is_dir() and holds_another(path):
+                print(f"Skipped, there's another Git project or work copy inside: {path.relative_to(root)}")
                 continue
             number = size(path)
             try:

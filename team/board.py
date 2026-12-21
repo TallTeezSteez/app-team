@@ -86,6 +86,12 @@ def apps(root):
     return [key(name) for name in settings(root).get("apps", [])] or [key(origin(root)[1] or root.name)]
 
 
+def whose(root):
+    """The name in the page's title: kitchen, or house/meals for an app that shares a repo. So two repos never share a page."""
+    repo, name = key(origin(root)[1] or root.name), app(root)
+    return name if name == repo else f"{repo}/{name}"
+
+
 def app(root):
     known = apps(root)
     if APP and key(APP) not in known:
@@ -103,10 +109,29 @@ def plans(root):
     return name if "/" in name else f"{account}/{name}"
 
 
+def own(root):
+    """What gh needs to work on the app's own repo, whatever GH_REPO said before."""
+    account, repo = origin(root)
+    left = {name: value for name, value in os.environ.items() if name != "GH_REPO"}
+    return {**left, "GH_REPO": f"{account}/{repo}"} if account else left
+
+
+@functools.lru_cache
+def hidden(root, home):
+    """Stops before a plan is written anywhere but in a private repo that isn't the app's own."""
+    if home.casefold() == "/".join(filter(None, origin(root))).casefold():
+        sys.exit("The plans repo in .team/app.json is this app's own repo. Plans go in the private one.")
+    if json.loads(gh(root, "repo", "view", home, "--json", "visibility")).get("visibility") != "PRIVATE":
+        sys.exit(f"{home} isn't private, so nothing was written. Plans only go in a private repo.")
+    return True
+
+
 def gh(root, *args, text=None):
     """Issues and their history are in the plans repo. Pull requests and branches are in the app's own."""
     about_plans = args[0] == "issue" or f"query={HISTORY}" in args
-    where = {**os.environ, "GH_REPO": plans(root)} if about_plans else None
+    where = {**os.environ, "GH_REPO": plans(root)} if about_plans else own(root)
+    if args[0] == "issue" and args[1] in ("create", "edit", "comment"):
+        hidden(root, plans(root))
     try:
         run = subprocess.run(["gh", *args], cwd=root, input=text, capture_output=True, text=True, encoding="utf-8",
                              errors="replace", timeout=60, env=where)
@@ -138,7 +163,7 @@ def tidy(text):
 def numbers(root):
     """The open issues that are this app's board. It should be one."""
     listed = ask_gh(root, "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title")
-    start = key(f"{PAGE.title} {app(root)} |")
+    start = key(f"{PAGE.title} {whose(root)} |")
     return sorted(issue["number"] for issue in listed if key(issue["title"]).startswith(start))
 
 
@@ -674,6 +699,8 @@ def edit(root, path):
         there, start = tidy(path.read_text(encoding="utf-8-sig", errors="replace")), start_of(path)
         if not start.is_file() or there != tidy(start.read_text(encoding="utf-8")):
             sys.exit(f"{path} already exists, and may have changes that aren't saved yet. Give --edit a new file name.")
+    elif start_of(path).exists() and problems(tidy(start_of(path).read_text(encoding="utf-8", errors="replace"))):  # not a copy we left
+        sys.exit(f"{start_of(path)} already exists. Give --edit a new file name.")
     path.parent.mkdir(parents=True, exist_ok=True)
     for target in (path, start_of(path)):
         target.write_bytes(board["body"].encode("utf-8"))
@@ -715,7 +742,7 @@ def new(root):
     board = find(root)
     if board:
         sys.exit(f"This app already has one: {board['url']}")
-    url = gh(root, "issue", "create", "--title", f"{PAGE.title} {app(root)} | {PAGE.opening}",
+    url = gh(root, "issue", "create", "--title", f"{PAGE.title} {whose(root)} | {PAGE.opening}",
              "--body-file", "-", text=template()).strip()
     mine, first = int(url.rsplit("/", 1)[-1]), min(numbers(root), default=0)
     if first and first < mine:  # another thread made one at the same moment, so ours goes

@@ -1,6 +1,6 @@
 # Team rules
 
-For every agent, on every side. The app's own `AGENTS.md` wins where it differs.
+For every agent, on every side. The app's own `AGENTS.md` wins where it differs, except on the owner's firm rules, which its app team part names.
 
 ## Your job
 - The owner talks to the Lead. Specialists report to the Lead and don't hand work to others.

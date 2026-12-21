@@ -28,9 +28,13 @@ STAMP = ".copied.json"  # which version was copied here, and what each file look
 CODE = {".css", ".scss", ".less", ".tsx", ".jsx", ".ts", ".js", ".html", ".vue", ".svelte", ".astro"}
 OURS = re.compile(r"(^|/)(?:theme|node_modules|dist|public|tests?|e2e)/|\.(?:test|spec|config)\.\w+$")
 COLOR = r"#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\((?!\s*(?:from\s+)?var\()"
+NAMED = r"(?:red|blue|green|yellow|orange|purple|pink|brown|black|white|gr[ae]y|navy|teal|gold|silver|maroon|crimson|coral|salmon|tomato|indigo|violet)"
+TAILWIND = r"(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)"
 HAND = {
-    "color": re.compile(rf":[^;{{}}]*(?:{COLOR})|(?<!href=)(?<!href=.)(?<!to=)[\"'`](?:{COLOR})|\[(?:{COLOR})", re.I),
-    "font": re.compile(r"font-family\s*:(?!\s*(?:var\(|inherit))|fontFamily\s*[:=](?!\s*[{\"']*(?:var\(|inherit))|\bfont-\[(?!var)|next/font", re.I),
+    "color": re.compile(rf":[^;{{}}]*(?:{COLOR})|(?<!href=)(?<!href=.)(?<!to=)[\"'`](?:{COLOR})|\[(?:{COLOR})"
+                        rf"|(?:color|background|fill|stroke)\s*:\s*[\"'`]?{NAMED}\b(?!-)|\bborder(?:-\w+)*\s*:[^;:{{}}]*\s{NAMED}\b(?!-)"
+                        rf"|\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|shadow|divide|accent|caret|decoration|placeholder)-{TAILWIND}-\d{{2,3}}\b", re.I),
+    "font": re.compile(r"(?<![\w-])font\s*:(?!\s*[\"'{]*(?:var\(|inherit))[^;]*\d(?:px|rem|em|pt|%)|font-family\s*:(?!\s*(?:var\(|inherit))|fontFamily\s*[:=](?!\s*[{\"']*(?:var\(|inherit))|\bfont-\[(?!var)|next/font", re.I),
     "text size": re.compile(r"font-size\s*:\s*(?!var\(|inherit|0\b)[\d.]|fontSize\s*[:=]\s*[{\"']*[\d.]|\btext-\[(?:length:)?[\d.]", re.I),
 }
 FINE = re.compile(r"look: ok", re.I)
@@ -107,6 +111,10 @@ def check(root, base, newest=None):
         changed = sorted(name for name in known.keys() | now.keys() if known.get(name) != now.get(name))
         if changed:
             found.append(("FAIL", f"The look was changed inside this app, like {FOLDER}/{changed[0]}. Change it at its home, then copy it"))
+    elif base and git(root, "diff", "--name-only", f"{base}...HEAD", "--", FOLDER).strip():
+        found.append(("FAIL", f"This branch changes {FOLDER}/ by hand. Change it at its home, then copy it with look.py --update"))
+    else:
+        found.append(("LOOK", "The look here wasn't copied with look.py yet, so a change inside this app wouldn't show"))
     hand = lines(root, base)
     for name, number, kind in hand[:6]:
         found.append(("FAIL", f"{name}:{number} writes its own {kind}. Use the look's variable, or add one to the look first"))
@@ -151,17 +159,18 @@ def main():
     if args.update:
         update(root, args.update)
         return
+    search = privacy.matcher(privacy.words())  # file names can hold a private word, and a public repo's checks have public logs
     if args.all:
         hand = lines(root, None)
         for kind, count in Counter(kind for _, _, kind in hand).most_common():
             print(f"{count:>6}  lines with their own {kind}")
         for name, count in Counter(name for name, _, _ in hand).most_common(10):
-            print(f"{count:>6}  {name}")
+            print(f"{count:>6}  {privacy.shown(name, search)}")
         print(f"Look version: {here(root / FOLDER) or 'none'}")
         return
     found = check(root, args.base or main_branch(root))
     for kind, text in found:
-        print(f"{kind}  {text}")
+        print(f"{kind}  {privacy.shown(text, search)}")
     failed = any(kind == "FAIL" for kind, _ in found)
     print(f"{'FAIL' if failed else 'PASS'}  family look")
     sys.exit(1 if failed else 0)

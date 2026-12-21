@@ -30,11 +30,11 @@ The owner picked **AGPL for his apps**, so nobody turns one into a closed subscr
 ## Checks
 - They run on GitHub's machines, free for public repos. **Never on the owner's PC for a public repo:** strangers could run code on it.
 - `team-checks.yml` comes with the team and looks for personal info on every pull request. `checks.yml` builds and tests the app.
-- `precheck.py --pr` won't pass a pull request whose checks failed or never ran.
+- `precheck.py --pr` won't pass a pull request with a check that failed, never ran or is still running.
 
 ## Personal info
 None in code, sample data, pictures, commits or pull requests: no real names, emails, addresses, workplaces, home network details, PC folder names or real data. Use made-up people and `example.com`.
-- `privacy.py` checks what a branch adds. It knows general patterns, and the owner's own words from a private list on his PC (`privacy.py --words`). On GitHub that list is the secret `PRIVATE_WORDS`, set per repo from the file, never pasted in chat: `gh secret set PRIVATE_WORDS < <the file>`. A stranger's pull request can't use the secret, so run `privacy.py` on it here before merging.
+- `privacy.py` checks what a branch adds. It knows general patterns, and the owner's own words from a private list on his PC (`privacy.py --words`). On GitHub that list is the secret `PRIVATE_WORDS`, set per repo from the file, never pasted in chat: `gh secret set PRIVATE_WORDS < <the file>`. A stranger's pull request can't use the secret, so `precheck.py --pr` checks it again here, with the list. Never merge without it.
 - Look at pictures by eye. No script reads them.
 
 ## Going public

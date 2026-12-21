@@ -26,6 +26,7 @@ STARTER = HERE / "starter"
 RENAME = {"gitignore.txt": ".gitignore", "gitattributes.txt": ".gitattributes", "env.txt": ".env.example",
           "github/workflows/checks.yml": ".github/workflows/checks.yml"}
 OTHER = "<!-- game-team:begin -->"
+BLOCKS = "marked_parts"  # what our part of AGENTS.md and CLAUDE.md looked like, so an edit in there is never lost
 BEGIN = "<!-- app-team:begin -->"
 END = "<!-- app-team:end -->"
 FIRST = {"claude": "Claude", "codex": "Codex", "either": "either", "local": "local draft", "other": "the other side"}
@@ -91,7 +92,7 @@ def codex_agent(role, level):
 
 def instructions(role):
     text = (f"First read `.team/roles/{role['name']}.md` and `.team/rules.md`, then follow them. "
-            "The app's own AGENTS.md wins where they differ. Report back to the Lead, not to the owner.")
+            "The app's own AGENTS.md wins where they differ, except on the owner's firm rules, which it names. Report back to the Lead, not to the owner.")
     if not role["edits"]:
         text += " Read and look only: don't change any file."
     return text
@@ -158,6 +159,11 @@ def marked(current, name, inside):
     return current + gap + block + "\n"
 
 
+def block_of(text):
+    """What's between our markers now, or ''."""
+    return text[text.index(BEGIN):text.index(END)] if BEGIN in text and END in text else ""
+
+
 def agents_md(current):
     return marked(current, "AGENTS.md", read(TEAM / "shared" / "agents-block.md"))
 
@@ -199,13 +205,19 @@ def install(app, check=False, fresh=False):
     result = {"added": [], "updated": [], "removed": [], "kept": []}
     one_team(app)
     manifest_path = checked_path(app, MANIFEST)
-    old = json.loads(read(manifest_path))[KEY] if manifest_path.exists() else {}
+    known = json.loads(read(manifest_path)) if manifest_path.exists() else {}
+    old, parts_then, parts_now = known.get(KEY, {}), known.get(BLOCKS, {}), {}
     files = build()
     pending = starter_files(app) if fresh else {}
     for name, change in (("AGENTS.md", agents_md), ("CLAUDE.md", claude_md)):
         target = checked_path(app, name)
         before = read(target) if target.exists() else pending.get(name, "")
         after = change(before)
+        if block_of(before) not in ("", block_of(after)) and digest(block_of(before)) != parts_then.get(name):
+            sys.exit(f"Someone changed the app team's part of {name}. Move those lines above {BEGIN}, so they stay, "
+                     "then run this again. Nothing was changed.")
+        if block_of(after):
+            parts_now[name] = digest(block_of(after))
         if after != before:
             pending[name] = after
             if target.exists():
@@ -240,7 +252,8 @@ def install(app, check=False, fresh=False):
         else:
             current = read(target)
             if current == text:
-                new[rel] = digest(text)
+                if rel in old:  # the app's own file stays the app's, even when it says the same
+                    new[rel] = digest(text)
                 continue
             if rel not in old or digest(current) != old[rel]:
                 result["kept"].append(rel)
@@ -267,8 +280,12 @@ def install(app, check=False, fresh=False):
         else:
             result["kept"].append(rel)
 
+    record = json.dumps({"team": "app-team", "version": read(HERE / "VERSION").strip(), BLOCKS: parts_now,
+                         KEY: dict(sorted(new.items()))}, indent=2) + "\n"
+    changed = not manifest_path.exists() or read(manifest_path) != record
+    if changed and not any(result[name] for name in ("added", "updated", "removed")):
+        result["updated"].append(MANIFEST)
     if not check:
-        version = read(HERE / "VERSION").strip()
         for rel, text in pending.items():
             write(app / rel, text)
         for rel in result["removed"]:
@@ -276,7 +293,8 @@ def install(app, check=False, fresh=False):
             target.unlink()
             if not any(target.parent.iterdir()):
                 target.parent.rmdir()
-        write(manifest_path, json.dumps({"team": "app-team", "version": version, KEY: dict(sorted(new.items()))}, indent=2) + "\n")
+        if changed:
+            write(manifest_path, record)
     return result
 
 

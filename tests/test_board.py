@@ -173,7 +173,7 @@ class Board(WithHub):
     def test_each_app_finds_only_its_own_board(self):
         """All boards live in one plans repo, so a board of another app is never read or changed."""
         self.use(FakeGitHub((4, "BOARD | app two | Start here", "not ours"), (5, "BOARD | App | Start here", board.template()),
-                            (6, "BOARD | apple | Start here", "not ours")))
+                            (6, "BOARD | apple | Start here", "not ours"), (7, "BOARD | other/meals | Start here", "not ours")))
         self.assertEqual(board.need(self.app)["number"], 5)
         self.settings(apps=["Tasks", "Meals"])
         self.assertIn("Add --app", self.stopped(board.need, self.app))
@@ -182,7 +182,7 @@ class Board(WithHub):
         with mock.patch.object(board, "APP", "meals"):
             self.assertIsNone(board.find(self.app))
             board.new(self.app)
-            self.assertEqual(self.hub.issues[9]["title"], "BOARD | meals | Start here: goal, doing now, next, done")
+            self.assertEqual(self.hub.issues[9]["title"], "BOARD | app/meals | Start here: goal, doing now, next, done")
             self.assertEqual(board.need(self.app)["number"], 9)
 
     def settings(self, **what):
@@ -371,6 +371,13 @@ class Board(WithHub):
         notes.write_text("my own notes", encoding="utf-8")
         self.assertIn("new file name", self.stopped(board.edit, self.app, notes))
 
+    def test_a_copy_never_lands_on_another_file(self):
+        start = board.start_of(self.copy)
+        start.write_text("something else", encoding="utf-8")
+        self.assertIn("already exists", self.stopped(board.edit, self.app, self.copy))
+        self.assertEqual(start.read_text(encoding="utf-8"), "something else")
+        self.assertFalse(self.copy.exists())
+
     def test_the_same_question_is_asked_once(self):
         asked = board.ask(self.body(), "Blue or red sails?")
         self.assertIn("already", self.stopped(board.ask, asked, "Blue or  red sails?"))
@@ -457,7 +464,7 @@ class Board(WithHub):
         self.assertIn("job/sails", self.stopped(board.save, self.app, self.copy, "A"))
         self.assertEqual([board.branch_of(row) for _, row in board.table(self.body(), "Doing now")], ["job/sails"])
 
-    def test_no_update_is_ever_lost_silently(self):
+    def no_update_is_ever_lost_silently(self, our):
         """Rival saves land before every call to GitHub that each kind of save makes, alone and in pairs.
 
         Every save that reported success has to be on the page at the end, or be named in a warning. The one
@@ -534,15 +541,33 @@ class Board(WithHub):
             self.assertEqual(board.problems(page), [], (our, plan))
             return calls, bool(told)
 
-        for our in ours:
-            alone, _ = run(our, {})
-            for first in range(1, alone + 9):
-                for one in rivals:
-                    self.assertFalse(run(our, {first: one})[1], "Two saves at once should always sort themselves out")
-                    for second in range(first + 1, alone + 9):
-                        for two in rivals:
-                            if two != one:
-                                run(our, {first: one, second: two})
+        alone, _ = run(our, {})
+        for first in range(1, alone + 9):
+            for one in rivals:
+                self.assertFalse(run(our, {first: one})[1], "Two saves at once should always sort themselves out")
+                for second in range(first + 1, alone + 9):
+                    for two in rivals:
+                        if two != one:
+                            run(our, {first: one, second: two})
+
+    # One test for each kind of save, so they can run beside each other
+    def test_nothing_lost_by_an_update(self):
+        self.no_update_is_ever_lost_silently("update")
+
+    def test_nothing_lost_by_a_take(self):
+        self.no_update_is_ever_lost_silently("take")
+
+    def test_nothing_lost_by_a_pick_up(self):
+        self.no_update_is_ever_lost_silently("pick up")
+
+    def test_nothing_lost_by_a_long_name(self):
+        self.no_update_is_ever_lost_silently("long name")
+
+    def test_nothing_lost_by_a_done(self):
+        self.no_update_is_ever_lost_silently("done")
+
+    def test_nothing_lost_by_a_whole_page(self):
+        self.no_update_is_ever_lost_silently("save")
 
     def at_calls(self, ours, plan):
         """Run ours, with plan's rivals landing just before those GitHub calls of the given kind: {("edit", 1): rival}."""
@@ -789,23 +814,30 @@ class Board(WithHub):
 class PlansRepo(unittest.TestCase):
     """Boards go to the private plans repo. Pull requests and branches stay with the app."""
 
-    def where(self, *args, link="https://github.com/sample/kitchen.git", config=None):
-        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout="{}"))
-        board.origin.cache_clear()
-        self.addCleanup(board.origin.cache_clear)
+    def where(self, *args, link="https://github.com/sample/kitchen.git", config=None, seen="PRIVATE"):
+        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=json.dumps({"visibility": seen})))
+        for cache in board.origin, board.hidden:
+            cache.cache_clear()
+            self.addCleanup(cache.cache_clear)
         with mock.patch.object(board, "git", return_value=link + "\n"), mock.patch.object(board, "settings", return_value=config or {}), \
-                mock.patch.object(board.subprocess, "run", run):
+                mock.patch.object(board.subprocess, "run", run), mock.patch.dict("os.environ", {"GH_REPO": "wrong/place"}):
             board.gh(ROOT, *args)
-        env = run.call_args[1]["env"]
-        return env and env["GH_REPO"]
+        return run.call_args[1]["env"].get("GH_REPO")
 
     def test_only_issues_go_to_the_plans_repo(self):
         for link in "https://github.com/sample/kitchen.git", "git@github.com:sample/kitchen.git", "https://github.com/sample/kitchen":
             self.assertEqual(self.where("issue", "list", link=link), "sample/app-plans")
         self.assertEqual(self.where("issue", "edit", "5", config={"plans": "other/plans"}), "other/plans")
         self.assertEqual(self.where("api", "graphql", "-f", f"query={board.HISTORY}"), "sample/app-plans")
-        self.assertIsNone(self.where("pr", "list"))
-        self.assertIsNone(self.where("api", "graphql", "-f", "query=branches"))
+        self.assertEqual(self.where("pr", "list"), "sample/kitchen")
+        self.assertEqual(self.where("api", "graphql", "-f", "query=branches"), "sample/kitchen")
+        self.assertIsNone(self.where("pr", "list", link=""))
+
+    def test_plans_are_only_written_in_another_private_repo(self):
+        for more in {"seen": "PUBLIC"}, {"config": {"plans": "Kitchen"}}, {"config": {"plans": "sample/kitchen"}}:
+            for action in ("create",), ("edit", "5"), ("comment", "5"):
+                with self.assertRaises(SystemExit):
+                    self.where("issue", *action, **more)
 
     def test_no_github_address_stops_before_anything_is_sent(self):
         with self.assertRaises(SystemExit):
