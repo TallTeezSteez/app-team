@@ -60,27 +60,37 @@ def shown(name, search):
     return search.sub("***", name) if search else name
 
 
+def must(root, *args):
+    """Git's answer, or stop. A question Git can't answer may never look like a clean result."""
+    run = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=off", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if run.returncode:
+        sys.exit(f"FAIL  Git couldn't show what to check for personal info. Is Git 2.35 or newer here? ({run.stderr.strip().splitlines()[-1:]})")
+    return run.stdout
+
+
+# remerge: what someone wrote while solving a merge conflict, without everything the merge brought in
+LOG = ("log", "--root", "--no-renames", "--diff-merges=remerge")
 DIFF = ("--unified=0", "--no-color", "--no-ext-diff", "--no-renames")
 
 
 def added(root, base, head="HEAD"):
     """(file, line number, text) for every line this branch adds."""
-    for _, name, number, line in read(git(root, "-c", "core.quotepath=off", "diff", *DIFF, f"{base}...{head}")):
+    for _, name, number, line in read(must(root, "diff", *DIFF, f"{base}...{head}")):
         yield name, number, line
 
 
 def older(root, base, head="HEAD"):
     """The same for each commit by itself, as (commit, file, text). It also has what a later commit took out."""
     which = [f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]
-    for commit, name, _, line in read(git(root, "-c", "core.quotepath=off", "log", "-p", "--root", "--format=%x00%h", *DIFF, *which)):
+    for commit, name, _, line in read(must(root, *LOG, "-p", "--format=%x00%h", *DIFF, *which)):
         yield commit, name, line
 
 
 def paths(root, base, head="HEAD"):
     """Every file name, also of empty files and pictures, and names that are gone again."""
     which = [f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]
-    found = git(root, "log", "--name-only", "--root", "--no-renames", "-z", "--format=", *which)
-    found += "\0" + (git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}") if base else git(root, "ls-files", "-z"))
+    found = must(root, *LOG, "--name-only", "-z", "--format=", *which)
+    found += "\0" + (must(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}") if base else must(root, "ls-files", "-z"))
     return sorted(set(filter(None, (name.strip("\n") for name in found.split("\0")))))
 
 
@@ -130,7 +140,7 @@ def check(root, base=None, private=None, text="", head="HEAD"):
             found.append(f"An older version of {shown(name, search)}, in commit {commit}, has {kind}. Taking it out later doesn't help: "
                          "start again from a clean commit")
     # Each commit as: id, NUL, both email addresses, NUL, both names, NUL, message, end mark
-    log = git(root, "log", "--format=%h%x00%ae %ce%x00%an, %cn%x00%B%x01", *([f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]))
+    log = must(root, "log", "--format=%h%x00%ae %ce%x00%an, %cn%x00%B%x01", *([f"{base}..{head}"] if base else ["--branches", "--tags", "--remotes", head]))
     for entry in filter(str.strip, log.split("\x01")):
         commit, people, signed, message = entry.strip("\n").split("\0")
         if any(PATTERNS["an email address"].search(person) for person in people.split()):

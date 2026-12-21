@@ -12,6 +12,7 @@ import json
 import re
 import subprocess
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -145,7 +146,7 @@ def ours(root):
 
 
 def pull_request(root, number):
-    """The pull request's text with its comments, and its newest commit."""
+    """What the team wrote in it, its newest commit, its branch, and its own title and text, whoever wrote those."""
     def ask(path):
         run = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/{path}"], cwd=root, capture_output=True,
                              text=True, encoding="utf-8", errors="replace", env=ours(root))
@@ -169,22 +170,38 @@ def pull_request(root, number):
         if len(comments) < 100:
             break
         page += 1
-    return "\n".join(bodies), pull["head"]["sha"], pull["head"].get("ref", "")
+    return "\n".join(bodies), pull["head"]["sha"], pull["head"].get("ref", ""), f"{pull.get('title') or ''}\n{pull['body'] or ''}"
 
 
-def expected(root):
-    """The names of the workflows here that run on every pull request."""
-    for path in sorted((root / ".github/workflows").glob("*.y*ml")):
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        name = re.search(r"^name:\s*[\"']?(.+?)[\"']?\s*$", text, re.M)
-        block = re.search(r"^( *)pull_request:.*(?:\n\1 +.*)*", text, re.M)  # with everything indented under it
-        if (block or re.search(r"^on:.*\bpull_request\b", text, re.M)) and not (block and re.search(r"^\s+(?:paths|branches)(?:-ignore)?:", block.group(), re.M)):
-            yield name.group(1) if name else f".github/workflows/{path.name}"
+def expected(root, commit, target):
+    """The names of the workflows in this commit that run on every pull request into target, or None if it can't be read."""
+    if not git(root, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}").strip():
+        return None
+    found = []
+    for path in git(root, "ls-tree", "--name-only", "-z", commit, ".github/workflows/").split("\0"):
+        if not path.endswith((".yml", ".yaml")):
+            continue
+        text = git(root, "show", f"{commit}:{path}").replace("\r\n", "\n")
+        block = re.search(r"^( *)pull_request:.*(?:\n(?: *#.*|\1 +.*|\s*)(?=\n|$))*", text, re.M)  # with everything indented under it
+        if not block and not re.search(r"^on:.*\bpull_request\b|^ *- *pull_request\s*$", text, re.M):
+            continue
+        rules = block.group() if block else ""
+        if re.search(r"^\s+paths(?:-ignore)?:", rules, re.M):  # runs only for some files
+            continue
+        for kind, wanted in ("branches", False), ("branches-ignore", True):
+            listed = re.search(rf"^( *){kind}:(.*(?:\n\1 *- .*)*)", rules, re.M)
+            names = re.findall(r"[\w./*?-]*[\w*][\w./*?-]*", re.sub(r"^ *- ", " ", listed.group(2), flags=re.M)) if listed else []
+            if listed and any(fnmatch(target, name) for name in names) == wanted:
+                break
+        else:
+            name = re.search(r"^name:\s*[\"']?(.+?)[\"']?\s*$", text, re.M)
+            found.append(name.group(1) if name else path)
+    return found
 
 
 def green(root, number, head):
     """Did every check on this pull request finish and pass, and did each one we expect run at all?"""
-    run = subprocess.run(["gh", "pr", "view", str(number), "--json", "headRefOid,statusCheckRollup"], cwd=root, capture_output=True, text=True,
+    run = subprocess.run(["gh", "pr", "view", str(number), "--json", "headRefOid,baseRefName,statusCheckRollup"], cwd=root, capture_output=True, text=True,
                          encoding="utf-8", errors="replace", env=ours(root))
     if run.returncode:
         return [("FAIL", "Couldn't read GitHub's checks for this pull request")]
@@ -200,20 +217,23 @@ def green(root, number, head):
             found.append(("FAIL", f"GitHub's check '{name}' is still running"))
         elif state not in ("SUCCESS", "NEUTRAL", "SKIPPED"):
             found.append(("FAIL", f"GitHub's check '{name}' didn't pass"))
-    missing = [name for name in expected(root) if name not in ran]
-    found += [("FAIL", f"GitHub's check '{name}' never ran on this pull request") for name in missing]
-    return found or ([] if ran else [("FAIL", "GitHub has run no checks on this pull request")])
+    target = answer["baseRefName"]
+    now, before = expected(root, head, target), expected(root, f"origin/{target}", target)
+    if now is None or before is None:
+        return [*found, ("FAIL", "Couldn't read which checks belong to this pull request. Run: git fetch origin")]
+    found += [("FAIL", f"GitHub's check '{name}' never ran on this pull request") for name in now if name not in ran]
+    found += [("LOOK", f"This pull request takes out or changes when the check '{name}' runs") for name in before if name not in now]
+    return found + ([] if ran else [("FAIL", "GitHub has run no checks on this pull request")])
 
 
-def nothing_private(root, number, head):
+def nothing_private(root, head, text=""):
     """The personal info check again, from this PC, with the owner's own word list. GitHub doesn't give that list to a
     stranger's pull request, and a pull request could change the check that runs there."""
     import privacy  # it needs this file first
-    git(root, "fetch", "--quiet", "origin", f"refs/pull/{number}/head")
     base = main_branch(root)
     if not base or not git(root, "merge-base", base, head).strip():
         return [("FAIL", "Couldn't get this pull request's changes to look for personal info. Run: git fetch origin")]
-    return [("FAIL" if "word list" in text else kind, text) for kind, text in privacy.check(root, base, privacy.words(), head=head)]
+    return [("FAIL" if "word list" in text else kind, text) for kind, text in privacy.check(root, base, privacy.words(), text, head)]
 
 
 def on_board(root, branch, gate=False):
@@ -248,8 +268,10 @@ def main():
         sys.exit("This isn't inside a Git project.")
     root = Path(top).resolve()
     if args.pr:
-        text, head, branch = pull_request(root, args.pr)
-        found = signed_off(text, head) + green(root, args.pr, head) + nothing_private(root, args.pr, head) + on_board(root, branch, gate=True)
+        text, head, branch, own_text = pull_request(root, args.pr)
+        git(root, "fetch", "--quiet", "origin")
+        git(root, "fetch", "--quiet", "origin", f"refs/pull/{args.pr}/head")
+        found = signed_off(text, head) + green(root, args.pr, head) + nothing_private(root, head, own_text) + on_board(root, branch, gate=True)
         for kind, text in found:
             print(f"{kind}  {text}")
         failed = any(kind == "FAIL" for kind, _ in found)

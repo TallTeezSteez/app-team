@@ -699,7 +699,7 @@ def edit(root, path):
         there, start = tidy(path.read_text(encoding="utf-8-sig", errors="replace")), start_of(path)
         if not start.is_file() or there != tidy(start.read_text(encoding="utf-8")):
             sys.exit(f"{path} already exists, and may have changes that aren't saved yet. Give --edit a new file name.")
-    elif start_of(path).exists() and problems(tidy(start_of(path).read_text(encoding="utf-8", errors="replace"))):  # not a copy we left
+    elif start_of(path).exists() and tidy(start_of(path).read_text(encoding="utf-8", errors="replace")) != board["body"]:
         sys.exit(f"{start_of(path)} already exists. Give --edit a new file name.")
     path.parent.mkdir(parents=True, exist_ok=True)
     for target in (path, start_of(path)):

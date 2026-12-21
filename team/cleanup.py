@@ -65,7 +65,8 @@ def nice(number):
 
 def another(path):
     """A Git project or work copy of its own. Its files are somebody's work, even in a folder this project ignores."""
-    return os.path.lexists(path / ".git")
+    bare = (path / "HEAD").is_file() and (path / "objects").is_dir() and (path / "refs").is_dir()  # only the history, no files
+    return bare or os.path.lexists(path / ".git")
 
 
 def holds_another(path):

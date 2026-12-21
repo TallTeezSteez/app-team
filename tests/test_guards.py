@@ -63,6 +63,31 @@ class Privacy(AppCase):
         self.assertEqual(self.found("main"), [])
         self.assertEqual(len(self.found(None)), 1)  # another branch would go along too
 
+    def test_a_word_written_while_solving_a_conflict(self):
+        self.put("a.md", "ours\n")
+        self.save("ours")
+        git(self.app, "checkout", "main")
+        self.put("a.md", "theirs\n")
+        self.put("big.md", "from main\n")
+        self.save("theirs")
+        git(self.app, "checkout", "job")
+        with self.assertRaises(Exception):
+            git(self.app, "merge", "main")
+        self.put("a.md", "for Sample Person\n")
+        self.put("harbor-bakery.txt", "")
+        self.save("merge")
+        (self.app / "harbor-bakery.txt").unlink()
+        self.put("a.md", "both\n")
+        self.save("clean")
+        for base in "main", None:
+            found = " ".join(self.found(base))
+            self.assertIn("An older version of a.md", found)
+            self.assertIn("The name of ***.txt", found)
+
+    def test_it_stops_when_git_cannot_answer(self):
+        with self.assertRaises(SystemExit):
+            privacy.check(self.app, "no-such-branch", LIST)
+
     def test_names_of_empty_files_and_pictures_and_people(self):
         self.put("harbor-bakery.txt", "")
         (self.app / "sample_person.png").write_bytes(b"\0\1\2")

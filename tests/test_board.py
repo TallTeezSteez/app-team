@@ -373,9 +373,10 @@ class Board(WithHub):
 
     def test_a_copy_never_lands_on_another_file(self):
         start = board.start_of(self.copy)
-        start.write_text("something else", encoding="utf-8")
-        self.assertIn("already exists", self.stopped(board.edit, self.app, self.copy))
-        self.assertEqual(start.read_text(encoding="utf-8"), "something else")
+        for text in "something else\n", self.body().replace("The next job", "An older board"):
+            start.write_text(text, encoding="utf-8")
+            self.assertIn("already exists", self.stopped(board.edit, self.app, self.copy))
+            self.assertEqual(start.read_text(encoding="utf-8"), text)
         self.assertFalse(self.copy.exists())
 
     def test_the_same_question_is_asked_once(self):

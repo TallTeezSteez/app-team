@@ -287,6 +287,9 @@ class Cleanup(AppCase):
         git(self.app, "commit", "-m", "x")
         git(self.app, "worktree", "add", ".next/copy", "-b", "other")
         inside = [self.app / ".next/copy/a.txt", self.put(".next/copy/old.log", days_old=30)]
+        bare = self.app / ".next/backup.git"
+        git(self.app, "init", "--bare", str(bare))
+        inside.append(bare / "HEAD")
         beside = self.put("copies/site/old.log", days_old=30)
         git(self.app / "copies/site", "init")
         self.clean()
@@ -434,36 +437,54 @@ class Precheck(AppCase):
         self.assertIn("deploy_key looks like it holds a key", self.result()[1])
 
     def test_github_checks_have_to_be_green(self):
-        self.put(".github/workflows/app.yml", "name: App\non:\n  pull_request:\n  push:\n    branches: [main]\n")
-        self.put(".github/workflows/docs.yml", "name: Docs\non:\n  pull_request:\n    paths: [docs]\n")
-        self.put(".github/workflows/nightly.yml", "name: Nightly\non:\n  schedule:\n    - cron: '0 1 * * *'\n")
+        flows = {"app": "name: App\non:\n  pull_request:\n    branches: [main, 'release/*']\n  push:\n    branches: [main]\n",
+                 "list": "name: List\non:\n  pull_request:\n    types: [opened]\n    branches:\n      - main\n",
+                 "docs": "name: Docs\non:\n  pull_request:\n    paths: [docs]\n", "other": "name: Other\non:\n  pull_request:\n    branches: [old]\n",
+                 "not": "name: Not\non:\n  pull_request:\n    branches-ignore: [main]\n", "nightly": "name: Nightly\non:\n  schedule:\n    - cron: '0 1 * * *'\n"}
+        for name, text in flows.items():
+            self.put(f".github/workflows/{name}.yml", text)
+        self.save("workflows")
+        head = cleanup.git(self.app, "rev-parse", "HEAD").strip()
+        git(self.app, "update-ref", "refs/remotes/origin/main", head)
+        self.assertEqual(precheck.expected(self.app, head, "main"), ["App", "List"])
+        self.assertEqual(precheck.expected(self.app, head, "release/2"), ["App", "Not"])
+        self.assertIsNone(precheck.expected(self.app, "0" * 40, "main"))
+        git(self.app, "checkout", "main")  # what's in this folder now doesn't matter
 
-        def ask(*runs, code=0, head="abc"):
+        def ask(*runs, code=0, commit=head, now=head):
             rollup = [dict(zip(("name", "workflowName", "status", "conclusion"), r)) if len(r) == 4 else dict(zip(("context", "state"), r)) for r in runs]
-            answer = mock.Mock(returncode=code, stdout=json.dumps({"headRefOid": head, "statusCheckRollup": rollup}))
-            with mock.patch.object(precheck.subprocess, "run", return_value=answer), mock.patch.object(precheck, "ours", return_value=None):
-                return " ".join(text for _, text in precheck.green(self.app, 1, "abc"))
+            answer = mock.Mock(returncode=code, stdout=json.dumps({"headRefOid": now, "baseRefName": "main", "statusCheckRollup": rollup}))
+            real = subprocess.run
+            with mock.patch.object(precheck.subprocess, "run", side_effect=lambda command, **more: answer if command[0] == "gh" else real(command, **more)), \
+                    mock.patch.object(precheck, "ours", return_value=None):
+                return " ".join(f"{kind} {text}" for kind, text in precheck.green(self.app, 1, commit))
 
-        good = ("app", "App", "COMPLETED", "SUCCESS")
-        self.assertEqual(ask(good, ("extra", "Docs", "COMPLETED", "SKIPPED"), ("Vercel", "SUCCESS")), "")
-        self.assertIn("'privacy' didn't pass", ask(good, ("privacy", "Team", "COMPLETED", "FAILURE")))
-        self.assertIn("'Vercel' didn't pass", ask(good, ("Vercel", "FAILURE")))
-        self.assertIn("still running", ask(good, ("privacy", "Team", "IN_PROGRESS", "")))
+        good = ("app", "App", "COMPLETED", "SUCCESS"), ("list", "List", "COMPLETED", "SUCCESS")
+        self.assertEqual(ask(*good, ("extra", "Docs", "COMPLETED", "SKIPPED"), ("Vercel", "SUCCESS")), "")
+        self.assertIn("'privacy' didn't pass", ask(*good, ("privacy", "Team", "COMPLETED", "FAILURE")))
+        self.assertIn("'Vercel' didn't pass", ask(*good, ("Vercel", "FAILURE")))
+        self.assertIn("still running", ask(*good, ("privacy", "Team", "IN_PROGRESS", "")))
         self.assertIn("'App' never ran", ask(("other", "Other", "COMPLETED", "SUCCESS")))
-        self.assertIn("'App' never ran", ask())
-        self.assertIn("just now", ask(good, head="def"))
-        self.assertIn("Couldn't read", ask(good, code=1))
+        self.assertIn("no checks", ask())
+        self.assertIn("just now", ask(*good, now="def"))
+        self.assertIn("Couldn't read", ask(*good, code=1))
+        git(self.app, "checkout", "-B", "fewer", head)
+        (self.app / ".github/workflows/app.yml").unlink()
+        self.save("fewer")
+        fewer = cleanup.git(self.app, "rev-parse", "HEAD").strip()
+        self.assertEqual(ask(good[1], commit=fewer, now=fewer), "LOOK This pull request takes out or changes when the check 'App' runs")
 
     def test_a_pull_request_is_checked_here_with_the_private_list(self):
         self.put("a.md", "Sample Person\n")
         self.save("a")
         head = cleanup.git(self.app, "rev-parse", "HEAD").strip()
-        self.assertIn("private list", precheck.nothing_private(self.app, 1, head)[0][1])
+        self.assertIn("private list", precheck.nothing_private(self.app, head)[0][1])
         git(self.app, "checkout", "main")
-        self.assertIn("private list", precheck.nothing_private(self.app, 1, head)[0][1])
+        self.assertIn("private list", precheck.nothing_private(self.app, head)[0][1])
+        self.assertIn("own text", precheck.nothing_private(self.app, "main", "Hi Sample Person")[0][1])
         with mock.patch.object(precheck_privacy, "words", return_value=None):
-            self.assertIn("FAIL", [kind for kind, text in precheck.nothing_private(self.app, 1, head) if "word list" in text])
-        self.assertEqual(precheck.nothing_private(self.app, 1, "0" * 40)[0][0], "FAIL")
+            self.assertIn("FAIL", [kind for kind, text in precheck.nothing_private(self.app, head) if "word list" in text])
+        self.assertEqual(precheck.nothing_private(self.app, "0" * 40)[0][0], "FAIL")
 
     def test_sign_off_line(self):
         head = "abc1234" + "0" * 33
