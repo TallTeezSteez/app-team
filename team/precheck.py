@@ -98,7 +98,7 @@ def check(root, base, allow=()):
     if secret:
         found.append(("FAIL", f"{secret[0]} holds settings and keys. Only .env.example goes in Git"))
     for what, pattern in (("the database", DATABASE), ("sign-in, access or payments", GUARD)):
-        risky = [n for n in changed if pattern.search(n)]
+        risky = [n for n in changed if pattern.search(n) and not n.endswith(".md")]
         if risky:
             found.append(("LOOK", f"This may change {what}, like {risky[0]}. It needs the owner's go and a way back"))
     for name in alive:

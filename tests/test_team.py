@@ -418,6 +418,7 @@ class Precheck(AppCase):
             self.assertIn("way back", text)
         git(self.app, "checkout", "-B", "calm", "main")
         self.put("src/author.ts", "x\n")
+        self.put("docs/roles/guide.md", "x\n")
         self.save("calm")
         self.assertEqual(self.result(), ([], ""))
 
