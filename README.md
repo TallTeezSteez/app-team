@@ -89,7 +89,7 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 - **Simple beats more.** A new feature says what it replaces.
 - **My newest direction wins,** and I never wait for tests.
 - **Risky things wait for my go:** the database, deleting, sign-in, payments, anything public, anything that costs money.
-- **Nothing private in code.** Plans, boards and key names live in one private repo. Keys live in 1Password.
+- **One repo per app.** Its board lives in it, so nothing private goes on the board either. Business and server plans stay in my own notes, and keys in 1Password.
 - **Protect quality and usage.** Scripts first, short job cards, one job at a time.
 
 ## Start a new app

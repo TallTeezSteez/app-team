@@ -7,11 +7,5 @@ A key is a password for a program. It lives in 1Password and in the hosting sett
 - **Smallest key that works:** one app, one job, test before real. Previews get their own.
 - **Leaked, even for a minute?** Replace it first, clean up second.
 
-## The list
-One table of key **names** in `keys.md` in the plans repo. Never a key, or part of one. New key, new row, in the same turn.
-
-| Key | Used by | Saved in | Runs out | How to replace it |
-|---|---|---|---|---|
-| `Sample - Google - Client Secret` | sample | 1Password, Vercel | 2027-06-30 | Google Cloud > Credentials > sample > Add secret |
-
-"Runs out" is a date like `2027-06-30`, or `never`. The board warns two weeks before, and so does `.team/run.cmd keys.py`. Then tell the owner that day, with the steps. The old key goes only after the new one works.
+## When a key runs out
+Set the expiration date on the key's item in 1Password, and put how to replace it in the notes there. New key? Tell the owner the date in the same turn. `.env.example` in the app lists the names of the keys it needs, never a value. The old key goes only after the new one works.

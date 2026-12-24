@@ -21,4 +21,4 @@ The owner isn't a developer. Never build from his raw message. Turn it into a br
 
 **New app or big feature: three ideas first.** The safe one, the better one, and one he wouldn't have thought of. One or two lines each. Pick one and say why. The third comes from the moment that annoys a real person, not from adding AI to it.
 
-**On "go":** make the job's issue in the plans repo, put it on the board, turn the brief into a job card, and hand it over with `.team/handoff.md`.
+**On "go":** make the job's issue in the app's repo, put it on the board, turn the brief into a job card, and hand it over with `.team/handoff.md`.

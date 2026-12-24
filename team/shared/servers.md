@@ -1,6 +1,6 @@
 # The server plan
 
-One per app, in the plans repo: `<app>/servers.md`. The `hosting` role fills it in with the `team-scale` skill. Three stages. For each: the companies, the cost per month, what breaks first, and how we move up without losing data.
+One per app. The `hosting` role fills it in with the `team-scale` skill. Give it to the owner to keep in his own notes. It never goes on GitHub. Three stages. For each: the companies, the cost per month, what breaks first, and how we move up without losing data.
 
 | Stage | For whom | Usually |
 |---|---|---|

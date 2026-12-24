@@ -1,6 +1,6 @@
 # The owner's directions
 
-One GitHub issue per app in the plans repo says what the owner wants now for each part of it, and what it replaced. His newest direction wins over older docs, screens, pull requests and anything a chat remembers. A direction for every app at once goes in `.team/family-look.md` or the team's rules, in the app-team repo.
+One GitHub issue in the app's own repo says what the owner wants now for each part of it, and what it replaced. His newest direction wins over older docs, screens, pull requests and anything a chat remembers. A direction for every app at once goes in `.team/family-look.md` or the team's rules, in the app-team repo.
 
 ## Before you change how something looks or works
 Run `.team/run.cmd directions.py WORD`, with a word for the part, like `buttons`. Build what's under "wants now". Never bring back anything under "don't use", even when its code is still there.

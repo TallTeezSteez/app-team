@@ -75,25 +75,20 @@ class Upgrade(AppCase):
         self.put("CLAUDE.md", "@AGENTS.md\n" + "x" * 50_000)
         self.assertIn("saves a lot of usage", found()[0])
 
-    def test_setup_check_catches_public_plans_and_a_missing_licence(self):
+    def test_setup_check_catches_a_missing_licence_and_board(self):
         git(self.app, "remote", "add", "origin", "https://github.com/sample/kitchen.git")
         self.put(".github/workflows/own.yml", "runs-on: [self-hosted]")
-        seen = {"plans": "PUBLIC"}
 
         def gh(root, *args, text=None):
-            if args[:2] == ("issue", "list"):
-                return "[]"
-            return json.dumps({"visibility": seen["plans"] if "sample/app-plans" in args else "PUBLIC", "licenseInfo": None})
+            return "[]" if args[:2] == ("issue", "list") else json.dumps({"visibility": "PUBLIC", "licenseInfo": None})
 
-        with mock.patch.object(check_setup.board, "gh", gh), mock.patch.object(check_setup.keys, "fetch", return_value=None):
+        with mock.patch.object(check_setup.board, "gh", gh):
             found = " ".join(f"{kind} {text}." for kind, text in check_setup.github(self.app))
-            for words in ("FIX Public without a LICENSE", "FIX own.yml runs", "FIX Plans repo sample/app-plans is public", "LOOK kitchen has no board", "no keys.md"):
+            for words in ("FIX Public without a LICENSE", "FIX own.yml runs", "LOOK kitchen has no board"):
                 self.assertIn(words, found)
-            seen["plans"] = "PRIVATE"
             self.put("LICENSE")
             found = " ".join(f"{kind} {text}." for kind, text in check_setup.github(self.app))
             self.assertIn("OK Public, with a licence", found)
-            self.assertIn("OK Plans repo sample/app-plans is private", found)
 
     def test_skills_match_both_providers(self):
         files = install.build()

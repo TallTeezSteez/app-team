@@ -13,8 +13,8 @@ One line each, safe while other threads update too. NAME is your thread's name:
     --goal "words from it" --by NAME       check off a step of the goal
     --note JOB "what you finished"         helpers: report on the job's own issue
 
-The board and the jobs' own issues live in the owner's private plans repo (app-plans), never in the app's repo. It finds
-its page by the app's name, because GitHub pins only three issues per repo. More than one app in this repo? Add --app NAME.
+The board and the jobs' own issues live in the app's own repo, so they can be public. It finds its page by the app's name.
+More than one app in this repo? Add --app NAME.
 For anything else: --edit FILE copies the board to a file outside the app, --save FILE --by NAME puts it back.
 Saving stops if someone else changed the board after you copied it. --new makes the board, once per app.
 How to keep it is in .team/board.md.
@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.dont_write_bytecode = True
-import keys  # noqa: E402
+import privacy  # noqa: E402
 from cleanup import git  # noqa: E402
 from precheck import SECRET  # noqa: E402
 
@@ -63,7 +63,7 @@ GUIDE = Path(__file__).resolve().with_name("board.md")
 
 
 def settings(root):
-    """What .team/app.json says: the apps in this repo, and the plans repo if it isn't the usual one."""
+    """What .team/app.json says: the apps in this repo, for a repo that holds more than one."""
     path = root / ".team/app.json"
     try:
         found = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
@@ -71,7 +71,7 @@ def settings(root):
             raise ValueError
         return found
     except ValueError:
-        sys.exit(".team/app.json is broken. It looks like: {\"apps\": [], \"plans\": \"app-plans\"}")
+        sys.exit(".team/app.json is broken. It looks like: {\"apps\": []}")
 
 
 @functools.lru_cache
@@ -101,14 +101,6 @@ def app(root):
     return key(APP) if APP else known[0]
 
 
-def plans(root):
-    """The private repo with every app's board, directions and plans, as account/name."""
-    account, name = origin(root)[0], settings(root).get("plans", "app-plans")
-    if "/" not in name and not account:
-        sys.exit("This app isn't on GitHub yet, so its plans repo can't be found")
-    return name if "/" in name else f"{account}/{name}"
-
-
 def own(root):
     """What gh needs to work on the app's own repo, whatever GH_REPO said before."""
     account, repo = origin(root)
@@ -116,25 +108,20 @@ def own(root):
     return {**left, "GH_REPO": f"{account}/{repo}"} if account else left
 
 
-@functools.lru_cache
-def hidden(root, home):
-    """Stops before a plan is written anywhere but in a private repo that isn't the app's own."""
-    if home.casefold() == "/".join(filter(None, origin(root))).casefold():
-        sys.exit("The plans repo in .team/app.json is this app's own repo. Plans go in the private one.")
-    if json.loads(gh(root, "repo", "view", home, "--json", "visibility")).get("visibility") != "PRIVATE":
-        sys.exit(f"{home} isn't private, so nothing was written. Plans only go in a private repo.")
-    return True
-
-
 def gh(root, *args, text=None):
-    """Issues and their history are in the plans repo. Pull requests and branches are in the app's own."""
-    about_plans = args[0] == "issue" or f"query={HISTORY}" in args
-    where = {**os.environ, "GH_REPO": plans(root)} if about_plans else own(root)
-    if args[0] == "issue" and args[1] in ("create", "edit", "comment"):
-        hidden(root, plans(root))
+    """Everything lives in the app's own repo. That may be public, so an issue with something private in it is never sent."""
+    if args[0] == "issue":
+        if not origin(root)[0]:
+            sys.exit("This app isn't on GitHub yet, so it can't have a board")
+        if text and args[1] in ("create", "edit", "comment"):
+            search = privacy.matcher(privacy.words())
+            for number, line in enumerate(text.splitlines(), 1):
+                kind = privacy.wrong(line, search)
+                if kind:
+                    sys.exit(f"Nothing was written: line {number} has {kind}. The board can be public. Take it out and try again.")
     try:
         run = subprocess.run(["gh", *args], cwd=root, input=text, capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", timeout=60, env=where)
+                             errors="replace", timeout=60, env=own(root))
     except (OSError, subprocess.TimeoutExpired) as problem:
         sys.exit(f"GitHub didn't answer: {problem}")
     if run.returncode:
@@ -234,7 +221,7 @@ def same(one, other):
     return words[0] == words[1] if any(words) else key(one) == key(other)
 
 
-ISSUE = re.compile(r"(?<![\w/-])#\d+")  # an issue in the plans repo. A pull request is written kitted#12
+ISSUE = re.compile(r"(?<![\w/-])#\d+")  # in this repo. One in another repo is written kitted#12
 REFS = r"(?:(?:pr |pull request |pull )?#\d+(?:,? and |, ?| & ?)?)+"
 
 
@@ -758,9 +745,6 @@ def show(root):
     if old:
         print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell the owner about the rest:")
         print("\n".join(f"  {line}" for line in old))
-    if PAGE is BOARD:
-        for line in keys.warnings(root):
-            print(line)
 
 
 def main():

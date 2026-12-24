@@ -5,7 +5,7 @@ This repo holds the team, not an app. `install.py` copies the team into each app
 - This repo is public. Write "the owner", never a name, also in pull requests and commit messages. Nothing private goes in: no app plans, no server names, no names of private things. `team/privacy.py --all` checks it.
 - The owner isn't a developer. Plain words. He doesn't use GitHub himself: branch, open the pull request, run the tests, and merge once he says go.
 - `team/shared/`, `team/roles/`, `team/skills/` are the source. `team/roster.json` sets each role's model level and the model names. Everything in an app is built from these.
-- Keep it general. Facts about one app belong in that app's AGENTS.md or its plans.
+- Keep it general. Facts about one app belong in that app's AGENTS.md or on its board.
 - No favourites between Claude and Codex. A change to a role's `first` in the roster needs a reason in `why`.
 - `rules.md` is read by every helper on every job. Lead-only things go in `lead.md`, `handoff.md` or `pipelines.md`.
 - Keep it short. Role descriptions load into every thread of every app; role files load each time that role runs. Cut a line before adding one.
