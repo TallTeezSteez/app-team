@@ -19,7 +19,6 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 import ask_local  # noqa: E402
 import board  # noqa: E402
-import keys  # noqa: E402
 import privacy  # noqa: E402
 import usage  # noqa: E402
 from cleanup import git, nice  # noqa: E402
@@ -85,7 +84,7 @@ def local_model():
 
 
 def github(root):
-    """The repo, its licence, its checks and the plans repo. Needs a sign-in."""
+    """The repo, its licence, its checks and its board. Needs a sign-in."""
     try:
         repo = json.loads(board.gh(root, "repo", "view", "--json", "visibility,licenseInfo"))
     except (SystemExit, ValueError):
@@ -97,21 +96,13 @@ def github(root):
             if "self-hosted" in path.read_text(encoding="utf-8", errors="ignore"):
                 yield "FIX", f"{path.name} runs a public repo's checks on the owner's own PC. Use GitHub's machines"
     try:
-        home = board.plans(root)
-        private = json.loads(board.gh(root, "repo", "view", home, "--json", "visibility"))["visibility"] != "PUBLIC"
-        yield ("OK", f"Plans repo {home} is private") if private else ("FIX", f"Plans repo {home} is public. Anyone can read the plans")
         for name in board.apps(root):
             board.APP = name
             yield ("OK", f"{name} has a board") if board.find(root) else ("LOOK", f"{name} has no board yet (.team/board.md)")
     except SystemExit as problem:
-        yield "FIX", f"Can't read the plans repo. {problem}"
-        return
+        yield "FIX", f"Can't read the board. {problem}"
     finally:
         board.APP = None
-    if keys.fetch(root) is None:
-        yield "LOOK", "The plans repo has no keys.md yet (.team/keys.md)"
-    for line in keys.warnings(root):
-        yield "LOOK", line
 
 
 def rules(root):

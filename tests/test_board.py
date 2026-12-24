@@ -171,7 +171,7 @@ class Board(WithHub):
         self.assertEqual(board.need(self.app)["number"], 8)
 
     def test_each_app_finds_only_its_own_board(self):
-        """All boards live in one plans repo, so a board of another app is never read or changed."""
+        """A repo can hold more than one app, so a board of another app is never read or changed."""
         self.use(FakeGitHub((4, "BOARD | app two | Start here", "not ours"), (5, "BOARD | App | Start here", board.template()),
                             (6, "BOARD | apple | Start here", "not ours"), (7, "BOARD | other/meals | Start here", "not ours")))
         self.assertEqual(board.need(self.app)["number"], 5)
@@ -812,33 +812,32 @@ class Board(WithHub):
             self.assertEqual(precheck.on_board(self.app, "job/sails")[0][0], "LOOK")
 
 
-class PlansRepo(unittest.TestCase):
-    """Boards go to the private plans repo. Pull requests and branches stay with the app."""
+class OwnRepo(unittest.TestCase):
+    """The board, the jobs and the pull requests all live in the app's own repo."""
 
-    def where(self, *args, link="https://github.com/sample/kitchen.git", config=None, seen="PRIVATE"):
-        run = mock.Mock(return_value=mock.Mock(returncode=0, stdout=json.dumps({"visibility": seen})))
-        for cache in board.origin, board.hidden:
-            cache.cache_clear()
-            self.addCleanup(cache.cache_clear)
-        with mock.patch.object(board, "git", return_value=link + "\n"), mock.patch.object(board, "settings", return_value=config or {}), \
-                mock.patch.object(board.subprocess, "run", run), mock.patch.dict("os.environ", {"GH_REPO": "wrong/place"}):
-            board.gh(ROOT, *args)
-        return run.call_args[1]["env"].get("GH_REPO")
+    def where(self, *args, link="https://github.com/sample/kitchen.git", text=None):
+        self.run_gh = mock.Mock(return_value=mock.Mock(returncode=0, stdout="{}"))
+        board.origin.cache_clear()
+        self.addCleanup(board.origin.cache_clear)
+        with mock.patch.object(board, "git", return_value=link + "\n"), mock.patch.object(board.subprocess, "run", self.run_gh), \
+                mock.patch.object(board.privacy, "words", return_value=["Sample Street"]), \
+                mock.patch.dict("os.environ", {"GH_REPO": "wrong/place"}):
+            board.gh(ROOT, *args, text=text)
+        return self.run_gh.call_args[1]["env"].get("GH_REPO")
 
-    def test_only_issues_go_to_the_plans_repo(self):
+    def test_everything_goes_to_the_apps_own_repo(self):
         for link in "https://github.com/sample/kitchen.git", "git@github.com:sample/kitchen.git", "https://github.com/sample/kitchen":
-            self.assertEqual(self.where("issue", "list", link=link), "sample/app-plans")
-        self.assertEqual(self.where("issue", "edit", "5", config={"plans": "other/plans"}), "other/plans")
-        self.assertEqual(self.where("api", "graphql", "-f", f"query={board.HISTORY}"), "sample/app-plans")
-        self.assertEqual(self.where("pr", "list"), "sample/kitchen")
-        self.assertEqual(self.where("api", "graphql", "-f", "query=branches"), "sample/kitchen")
-        self.assertIsNone(self.where("pr", "list", link=""))
+            for args in ("issue", "list"), ("issue", "edit", "5"), ("pr", "list"), ("api", "graphql", "-f", f"query={board.HISTORY}"):
+                self.assertEqual(self.where(*args, link=link), "sample/kitchen")
 
-    def test_plans_are_only_written_in_another_private_repo(self):
-        for more in {"seen": "PUBLIC"}, {"config": {"plans": "Kitchen"}}, {"config": {"plans": "sample/kitchen"}}:
+    def test_private_things_are_never_sent(self):
+        for words in "Works at Sample Street", "Ask " + "@".join(("someone", "mail.com")), "On " + ".".join("192 168 1 20".split()):
             for action in ("create",), ("edit", "5"), ("comment", "5"):
-                with self.assertRaises(SystemExit):
-                    self.where("issue", *action, **more)
+                with self.assertRaises(SystemExit) as stopped:
+                    self.where("issue", *action, text="Fine\n" + words)
+                self.assertIn("line 2", str(stopped.exception))
+                self.assertNotIn("Sample Street", str(stopped.exception))
+                self.run_gh.assert_not_called()
 
     def test_no_github_address_stops_before_anything_is_sent(self):
         with self.assertRaises(SystemExit):

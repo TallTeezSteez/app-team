@@ -5,7 +5,7 @@ This app uses the shared app team (repo app-team). This app's own rules win over
 - **Team scripts** run as `.team/run.cmd X.py`, in PowerShell or Git Bash. It finds a Python even when `python` isn't there.
 - **Start by getting the latest,** work on a branch, and push before you stop. The owner works from several computers.
 - **Every agent keeps the board true.** New thread: read it with `.team/run.cmd board.py`. Start a job: `--take`. Pick one up from another chat: `--take` with `--from`. Changed or stopping: `--update`. Finished: `--done`, in the same turn. Helpers only use `--note`. The exact lines are in `.team/board.md`. No other todo, goal or status files.
-- **Plans never go in this repo.** The board, directions, job issues, business page and server plan live in the owner's private plans repo.
+- **One repo per app.** The board, directions and job issues are in this app's own repo, and that can be public: nothing private on them, no open security hole, nothing about money. The business page and server plan go in the owner's own notes, never on GitHub.
 - **He never waits for tests.** A change goes to a preview link he can try within minutes, then you start his next job. Full checks run later, in one batch, before the main version: `.team/previews.md`.
 - **Stop and ask first:** database changes, deleting data, sign-in, payments, who can see what, anything public, anything that costs money.
 - **The owner's newest direction wins** over older docs, screens and your own memory. Before you change how something looks or works, run `.team/run.cmd directions.py WORD`. A new one? The Lead writes it there in the same turn (`.team/directions.md`).

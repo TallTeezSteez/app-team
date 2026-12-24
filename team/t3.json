@@ -5,7 +5,6 @@
     {"name": "The owner's directions", "command": ".\\.team\\run.cmd directions.py", "icon": "play"},
     {"name": "Check my branch", "command": ".\\.team\\run.cmd precheck.py", "icon": "lint"},
     {"name": "Usage left", "command": ".\\.team\\run.cmd usage.py", "icon": "debug"},
-    {"name": "Keys running out", "command": ".\\.team\\run.cmd keys.py", "icon": "debug"},
     {"name": "Clean-up list", "command": ".\\.team\\run.cmd cleanup.py", "icon": "configure"},
     {"name": "Team check", "command": ".\\.team\\run.cmd check_setup.py", "icon": "test"}
   ]

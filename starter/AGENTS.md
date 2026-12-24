@@ -7,7 +7,7 @@ Read this before doing anything.
 
 ## Where things live
 - Next.js and TypeScript, Postgres, sign-in built in. The defaults are in `.team/stack.md`, the folders in `.team/repo.md`.
-- The board says what's happening now (`.team/run.cmd board.py`). Plans, business page and server plan are in the owner's private plans repo, never here.
+- The board says what's happening now (`.team/run.cmd board.py`). It's in this repo and can be public. The business page and server plan stay in the owner's own notes, never here.
 - CHANGELOG.md says what changed for the people who use it.
 
 ## How to run it

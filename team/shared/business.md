@@ -1,6 +1,6 @@
 # The business page
 
-One per app, in the plans repo: `<app>/business.md`. The `business-and-launch` role fills it in; the owner decides. Every number has a link and a date, or says "guess".
+One per app. The `business-and-launch` role fills it in; the owner decides. Give it to him to keep in his own notes. It never goes on GitHub. Every number has a link and a date, or says "guess".
 
 **The promise, for every app:** free and open source comes first. Anyone can download it, run it at home, share it with whoever they want, and get every feature, forever. No locked features, upgrade pop-ups, ads or selling data. If we charge, it's only for running it for people who don't want to do that themselves. That covers its own costs and never makes the free version worse.
 

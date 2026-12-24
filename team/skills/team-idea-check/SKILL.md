@@ -15,6 +15,6 @@ description: Check an app idea before anything is built. Who has this problem, i
    - Can someone with no server and no tech skills use it? If not yet, what would it take?
 4. **Say it straight,** in the first line: **build it**, **build it smaller**, **use this instead**, or **skip it**. If something free or better exists and we have no clear reason we'd win, it isn't "build it".
 5. **If it's a yes,** give the three ideas from the `brief` skill, your pick, and the test: what he'd use for a week, and what would tell us to stop.
-6. **Write it down** either way, under "Ideas checked" in the plans repo's README: the idea, the verdict, the date. A "no" with a reason saves the next round.
+6. **Write it down** either way, for the owner's own notes: the idea, the verdict, the date. A "no" with a reason saves the next round.
 
 An app that's only for him and his family can be worth it without a market. Then say that, and skip the price.

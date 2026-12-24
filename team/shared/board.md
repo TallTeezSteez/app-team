@@ -1,13 +1,13 @@
 # The board
 
-One GitHub issue per app, in the owner's private plans repo (`app-plans`). It holds the goal, what's being done, what's next, what's waiting on the owner and what's done. Every branch, PC and agent sees the same copy, and nobody outside does. It's found by its title, like `BOARD | kitted | ...`, because GitHub pins only three issues per repo.
+One GitHub issue in the app's own repo. It holds the goal, what's being done, what's next, what's waiting on the owner and what's done. Every branch, PC and agent sees the same copy. It's found by its title, like `BOARD | kitted | ...`.
+
+**In a public repo, everyone can read it.** No names, home or work details, keys or server addresses, nothing about money, and no security hole that isn't fixed yet. Tell the owner those in the chat. The script stops what it recognizes, but it can't recognize everything.
 
 **A job isn't finished until it's checked off here.** Update the board in the same turn as the work, before you answer the owner.
 
 ## Every agent, every time
 Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB is its number, like `012`, or its exact name. Put a job's own issue in brackets in its name, like `Recipes (#12)`. Under Next, the name ends at the first full stop. A number without brackets only mentions another job. A next part of a finished job gets its own name, like `Recipes, part 2 (#12)`. To take a job from Next, use its number or exact name. `--update`, `--done` and `--note` only look under Doing now, and there `#12` works as JOB too.
-
-**`#12` is always an issue in the plans repo.** Write a pull request as `account/repo#34`, so the link goes to the right place.
 
 | When | Add |
 |---|---|
@@ -15,7 +15,7 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | You start a job | `--take JOB --by NAME --branch B --stands "..." --next "..."` |
 | You pick up a job another chat left | `--take JOB --by NAME --from "THEIR NAME"`. The row is yours from now on |
 | Something changed, or you're stopping | `--update JOB --by NAME --stands "..." --next "..."` |
-| Merged, or finished another way | `--done JOB --by NAME --where "account/repo#34"` |
+| Merged, or finished another way | `--done JOB --by NAME --where "#34"` |
 | Only the owner can decide it | `--ask "question" --by NAME` |
 | He answered, here or in any chat | `--answered "words from the question" --by NAME` |
 | A step of the goal is proven | `--goal "words from the step" --by NAME` |
@@ -27,7 +27,6 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 - **After `--done`:** look at the goal and Next. Check off what this proved, and tell the owner the next job. He decides what the goal is; agents only check off its steps.
 - **Helpers** never change a row, even when they're interrupted. They use `--note`, and the Lead updates the row from it. Read-only checkers put it in their answer instead.
 - **"Looks out of date"** at the end of the page means someone forgot or stopped halfway. Fix it if it's your job. A quiet job that isn't waiting for anything goes before a new one from Next.
-- **A line about a KEY** means one runs out soon. Tell the owner now, with the steps (`.team/keys.md`).
 
 `precheck.py` points out a branch that isn't on the board, and `precheck.py --pr` won't pass it.
 
@@ -35,8 +34,8 @@ Run `.team/run.cmd board.py` with one of these. NAME is your thread's name, JOB 
 | Place | Holds |
 |---|---|
 | The board | Where everything is right now, one line per job |
-| The job's own issue, in the plans repo | The job card, decisions, proof and half-finished notes |
-| The app's folder in the plans repo | Business page and server plan |
+| The job's own issue | The job card, decisions, proof and half-finished notes |
+| The owner's own notes, not GitHub | Business page and server plan |
 | `CHANGELOG.md` in the app | What changed for the people who use it |
 | `AGENTS.md` in the app | Rules that still hold |
 

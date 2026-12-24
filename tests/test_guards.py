@@ -1,15 +1,13 @@
-"""The free checks that keep private words, old looks and dead keys out."""
+"""The free checks that keep private words, and old looks out."""
 import io
 import json
 import sys
 import unittest
 from contextlib import redirect_stdout
-from datetime import date
 from pathlib import Path
 from unittest import mock
 
 from test_team import AppCase, ROOT, git
-import keys
 import look
 import privacy
 
@@ -251,29 +249,6 @@ class Look(AppCase):
         self.assertEqual(len(self.found()), 1)
         self.assertIn("src/new.css:1 writes its own color", self.found()[0])
         self.assertEqual(len(look.lines(self.app, None)), 2)
-
-
-class Keys(unittest.TestCase):
-    TODAY = date(2026, 12, 21)
-
-    def soon(self, *rows):
-        head = "# Keys\n\n| Key | Used by | Saved in | Runs out | How to replace it |\n|---|---|---|---|---|\n"
-        return list(keys.soon(head + "\n".join(rows) + "\n", self.TODAY))
-
-    def test_warns_two_weeks_before(self):
-        row = "| `Sample - Google - Client Secret` | sample | 1Password | {} | Steps |"
-        self.assertEqual(self.soon(row.format("2027-01-05"), row.format("never")), [])
-        self.assertIn("runs out in 14 days, on 2027-01-04", self.soon(row.format("2027-01-04"))[0])
-        self.assertIn("runs out today", self.soon(row.format("2026-12-21"))[0])
-        self.assertIn("ran out on 2026-12-20", self.soon(row.format("2026-12-20"))[0])
-
-    def test_a_row_it_cannot_read_is_named_not_skipped(self):
-        for row, words in (("| Google secret | a | b | never | c |", "should be named"), ("| A - B - C | a | b | next summer | c |", "needs a date"),
-                           ("| A - B - C | a | never |", "needs 5 cells")):
-            self.assertIn(words, self.soon(row)[0])
-
-    def test_the_guides_own_table_is_right(self):
-        self.assertEqual([wrong for *_, wrong in keys.read((ROOT / "team/shared/keys.md").read_text(encoding="utf-8"))], [""])
 
 
 if __name__ == "__main__":

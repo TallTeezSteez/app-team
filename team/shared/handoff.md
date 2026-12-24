@@ -3,7 +3,7 @@
 For the Lead. The helper starts with no memory of your thread, so the card has to say it all, and nothing more.
 
 ## The job card (250 words at most)
-Keep it in the job's issue in the plans repo, so anyone can pick it up. Give the helper the same text.
+Keep it in the job's issue, so anyone can pick it up. Give the helper the same text.
 
 ```
 Follow .team/roles/<role>.md and .team/rules.md.
