@@ -1,7 +1,7 @@
 # For when an app's GitHub repo was replaced by a new one with the same name: swaps this computer's folder for a fresh copy.
 # The old folder is moved to Developer\Archive as <name>-old, never deleted. Settings files GitHub doesn't hold (.env*, data) are copied over.
 # Close the editor and anything running from the folders first. Safe to run again.
-param([string[]]$Names = @('beacon', 'cairn', 'drift', 'fps-counter', 'tagged', 'theme', 'updraft'), [string]$Owner = 'TallTeezSteez')
+param([string[]]$Names = @('beacon', 'cairn', 'drift', 'fps-counter', 'kitted', 'tagged', 'theme', 'updraft'), [string]$Owner = 'TallTeezSteez')
 & {
   $dev = Join-Path $HOME 'Developer'
   if (-not (Test-Path $dev)) { Write-Host "STOPPED: there's no Developer folder here." -ForegroundColor Red; return }
@@ -22,7 +22,7 @@ param([string[]]$Names = @('beacon', 'cairn', 'drift', 'fps-counter', 'tagged', 
       $path = $folder.FullName
       # Already the new one: its history starts with the public version.
       $first = @(git -C $path log --max-parents=0 --format=%s HEAD)
-      if ($first.Count -eq 1 -and $first[0] -eq 'First public version') { Write-Host "  ok    $name is already the new copy"; continue }
+      if ($first.Count -eq 1 -and $first[0] -in 'First public version', 'Kitted, open source') { Write-Host "  ok    $name is already the new copy"; continue }
 
       $fresh = Join-Path $folder.Parent.FullName "$($folder.Name)-new"
       if (Test-Path $fresh) { Write-Host "  SKIP  ${name}: $fresh is in the way" -ForegroundColor Red; $trouble++; continue }
