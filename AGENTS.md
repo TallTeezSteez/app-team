@@ -4,6 +4,7 @@ This repo holds the team, not an app. `install.py` copies the team into each app
 
 - This repo is public. Write "the owner", never a name, also in pull requests and commit messages. Nothing private goes in: no app plans, no server names, no names of private things. `team/privacy.py --all` checks it.
 - The owner isn't a developer. Plain words. He doesn't use GitHub himself: branch, open the pull request, run the tests, and merge once he says go.
+- `theme/` is the one home of the family look. Change it here, never in an app: bump its version, add a line to Changes in `theme/README.md`, run `node theme/check.mjs`, then copy it into the apps with `look.py --update`.
 - `team/shared/`, `team/roles/`, `team/skills/` are the source. `team/roster.json` sets each role's model level and the model names. Everything in an app is built from these.
 - Keep it general. Facts about one app belong in that app's AGENTS.md or on its board.
 - No favourites between Claude and Codex. A change to a role's `first` in the roster needs a reason in `why`.

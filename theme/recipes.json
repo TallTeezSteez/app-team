@@ -1,0 +1,18 @@
+{
+  "_about": "The design numbers behind our own themes, read by make-theme.mjs (see MAKING-A-THEME.md). Lightness is 0 to 1, chroma is how much color (0 = gray), hue is a 0 to 360 color-wheel angle, all in OKLCH. neutral = [hue, chroma] of the backgrounds; panel = lightness of the main background; ink = [lightness, chroma, hue] of normal text; colors = [lightness, chroma] shared by the 14 named colors; tint = [hue, amount] pulls every named color a little toward the theme's own hue; accent = [named color it takes over, lightness, chroma, hue]; warn = which named color is the warning color (peach if left out); red = [lightness, chroma, hue] only when the theme needs its own red.",
+  "wasatch": {"mode": "dark", "neutral": [252, 0.03], "panel": 0.288, "ink": [0.905, 0.02, 240], "colors": [0.8, 0.085], "tint": [240, 0.012], "accent": ["sapphire", 0.8, 0.09, 232]},
+  "midnight": {"mode": "dark", "neutral": [264, 0.045], "panel": 0.205, "ink": [0.885, 0.035, 262], "colors": [0.78, 0.12], "tint": [262, 0.012], "accent": ["blue", 0.74, 0.14, 258]},
+  "glacier": {"mode": "dark", "neutral": [220, 0.034], "panel": 0.245, "ink": [0.905, 0.025, 205], "colors": [0.82, 0.095], "tint": [200, 0.014], "accent": ["teal", 0.83, 0.105, 192]},
+  "storm": {"mode": "dark", "neutral": [270, 0.01], "panel": 0.215, "ink": [0.905, 0.014, 268], "colors": [0.79, 0.115], "tint": [280, 0.008], "accent": ["lavender", 0.76, 0.13, 280]},
+  "alpenglow": {"mode": "dark", "neutral": [335, 0.032], "panel": 0.235, "ink": [0.895, 0.025, 345], "colors": [0.8, 0.1], "tint": [350, 0.014], "accent": ["pink", 0.8, 0.115, 355]},
+  "redrock": {"mode": "dark", "neutral": [28, 0.03], "panel": 0.235, "ink": [0.885, 0.03, 62], "colors": [0.78, 0.1], "tint": [45, 0.02], "accent": ["peach", 0.72, 0.135, 36], "warn": "yellow", "red": [0.7, 0.165, 8]},
+  "ember": {"mode": "dark", "neutral": [58, 0.012], "panel": 0.225, "ink": [0.895, 0.025, 78], "colors": [0.8, 0.115], "tint": [65, 0.014], "accent": ["peach", 0.79, 0.155, 62], "warn": "yellow"},
+  "copper": {"mode": "dark", "neutral": [255, 0.006], "panel": 0.245, "ink": [0.895, 0.012, 70], "colors": [0.79, 0.09], "tint": [50, 0.01], "accent": ["peach", 0.74, 0.1, 44], "warn": "yellow"},
+  "basalt": {"mode": "dark", "neutral": [85, 0.006], "panel": 0.185, "ink": [0.925, 0.015, 90], "colors": [0.82, 0.12], "tint": [90, 0.01], "accent": ["yellow", 0.86, 0.135, 90], "warn": "peach"},
+  "spruce": {"mode": "dark", "neutral": [168, 0.024], "panel": 0.235, "ink": [0.895, 0.025, 150], "colors": [0.81, 0.1], "tint": [150, 0.012], "accent": ["green", 0.81, 0.125, 152]},
+  "sagebrush": {"mode": "dark", "neutral": [138, 0.016], "panel": 0.288, "ink": [0.865, 0.03, 105], "colors": [0.79, 0.08], "tint": [115, 0.015], "accent": ["green", 0.79, 0.085, 135]},
+  "powder": {"mode": "light", "neutral": [250, 0.008], "panel": 0.975, "ink": [0.31, 0.035, 262], "colors": [0.55, 0.16], "tint": [255, 0.006], "accent": ["blue", 0.53, 0.185, 258]},
+  "bonneville": {"mode": "light", "neutral": [215, 0.004], "panel": 0.985, "ink": [0.27, 0.01, 230], "colors": [0.54, 0.14], "tint": [200, 0.004], "accent": ["teal", 0.52, 0.09, 196]},
+  "aspen": {"mode": "light", "neutral": [88, 0.022], "panel": 0.968, "ink": [0.31, 0.03, 60], "colors": [0.56, 0.14], "tint": [70, 0.018], "accent": ["yellow", 0.56, 0.125, 72], "warn": "peach"},
+  "meadow": {"mode": "light", "neutral": [135, 0.014], "panel": 0.97, "ink": [0.3, 0.03, 150], "colors": [0.55, 0.14], "tint": [140, 0.014], "accent": ["green", 0.5, 0.125, 150]}
+}

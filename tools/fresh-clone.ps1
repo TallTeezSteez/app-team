@@ -1,7 +1,7 @@
 # For when an app's GitHub repo was replaced by a new one with the same name: swaps this computer's folder for a fresh copy.
 # The old folder is moved to Developer\Archive as <name>-old, never deleted. Settings files GitHub doesn't hold (.env*, data) are copied over.
 # Close the editor and anything running from the folders first. Safe to run again.
-param([string[]]$Names = @('beacon', 'cairn', 'drift', 'fps-counter', 'kitted', 'tagged', 'theme', 'updraft'), [string]$Owner = 'TallTeezSteez')
+param([string[]]$Names = @('beacon', 'cairn', 'drift', 'fps-counter', 'kitted', 'tagged', 'updraft'), [string]$Owner = 'TallTeezSteez')
 & {
   $dev = Join-Path $HOME 'Developer'
   if (-not (Test-Path $dev)) { Write-Host "STOPPED: there's no Developer folder here." -ForegroundColor Red; return }

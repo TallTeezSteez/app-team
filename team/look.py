@@ -3,9 +3,9 @@
 
     .team/run.cmd look.py                     check this branch
     .team/run.cmd look.py --all               count what's written by hand in the whole app
-    .team/run.cmd look.py --update ../theme   copy the newest look into this app, from the shared look's folder
+    .team/run.cmd look.py --update            copy the newest look into this app, from the app-team folder on this PC
 
-The look has one home, the owner's theme repo. An app holds an exact copy in theme/ and never changes it there.
+The look has one home: the theme folder in the owner's app-team repo. An app holds an exact copy in theme/ and never changes it there.
 The rules are in .team/family-look.md. A real exception? Put "look: ok" and the reason on that line.
 """
 import argparse
@@ -56,12 +56,12 @@ def here(folder):
 
 
 def home(root):
-    """The newest version in the owner's theme repo, or '' if it can't be read from here."""
+    """The newest version in the owner's app-team repo, or '' if it can't be read from here."""
     import board  # only for the account name
     account = board.origin(root)[0]
     for name in ("VERSION", "README.md") if account else ():
         try:
-            run = subprocess.run(["gh", "api", f"repos/{account}/theme/contents/{name}"], capture_output=True, text=True,
+            run = subprocess.run(["gh", "api", f"repos/{account}/app-team/contents/{FOLDER}/{name}"], capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", timeout=30)
             found = version(base64.b64decode(json.loads(run.stdout)["content"]).decode("utf-8")) if run.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):
@@ -103,7 +103,7 @@ def check(root, base, newest=None):
     elif order(mine) < order(newest):
         found.append(("FAIL", f"This app has look {mine}, and {newest} is out. Copy it with look.py --update"))
     elif order(mine) > order(newest):
-        found.append(("LOOK", f"This app has look {mine}, newer than its home ({newest}). Put it in the theme repo first"))
+        found.append(("LOOK", f"This app has look {mine}, newer than its home ({newest}). Put it in the app-team repo's theme folder first"))
     stamp = folder / STAMP
     if stamp.is_file():
         known = json.loads(stamp.read_text(encoding="utf-8"))["files"]
@@ -120,6 +120,15 @@ def check(root, base, newest=None):
         found.append(("FAIL", f"{name}:{number} writes its own {kind}. Use the look's variable, or add one to the look first"))
     if len(hand) > 6:
         found.append(("FAIL", f"...and {len(hand) - 6} more lines with their own font, size or color"))
+    return found
+
+
+def nearby(root):
+    """The shared look in the app-team folder on this PC: next to the app, or in Tools next to the app's own group."""
+    spots = (root.parent / "app-team", root.parent.parent / "Tools" / "app-team", root.parent.parent / "app-team")
+    found = next((spot / FOLDER for spot in spots if (spot / FOLDER / "tokens.css").is_file()), None)
+    if not found:
+        sys.exit("The app-team folder isn't near this app. Get it from GitHub, or say where its theme folder is: look.py --update FOLDER")
     return found
 
 
@@ -150,14 +159,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--all", action="store_true", help="count the whole app instead of this branch")
     parser.add_argument("--base", help="what to compare with (default: the main version)")
-    parser.add_argument("--update", type=Path, metavar="FOLDER", help="copy the look from here")
+    parser.add_argument("--update", type=Path, nargs="?", const=Path(), metavar="FOLDER", help="copy the newest look in (finds the app-team folder by itself)")
     args = parser.parse_args()
     top = git(Path.cwd(), "rev-parse", "--show-toplevel").strip()
     if not top:
         sys.exit("This isn't inside a Git project.")
     root = Path(top).resolve()
-    if args.update:
-        update(root, args.update)
+    if args.update is not None:
+        update(root, args.update if args.update != Path() else nearby(root))
         return
     search = privacy.matcher(privacy.words())  # file names can hold a private word, and a public repo's checks have public logs
     if args.all:

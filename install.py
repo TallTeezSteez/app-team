@@ -3,7 +3,7 @@
 
     python install.py <app folder>            install or update
     python install.py <app folder> --check    show what would change, change nothing
-    python install.py <app folder> --new      also add the starter files a brand-new app needs
+    python install.py <app folder> --new      also add the starter files and the family look a brand-new app needs
 
 Needs Python 3.9 or newer and nothing else. It never overwrites a file it didn't make, or one of its own files that
 was edited inside the app. It lists those instead. AGENTS.md and CLAUDE.md keep every word they have: it only adds or
@@ -313,6 +313,13 @@ def main():
         sys.exit("That folder isn't a Git project, so changes couldn't be undone. Point it at the app's main folder.")
 
     result = install(app, args.check, args.new)
+    fresh_look = args.new and not (app / "theme").exists()
+    if fresh_look and not args.check:
+        sys.path.insert(0, str(TEAM))
+        import look
+        look.update(app, HERE / "theme")
+    elif fresh_look:
+        print("The family look would go in theme/.")
     print("Nothing was changed. This is what would happen:" if args.check else "Done.")
     labels = {"added": "New", "updated": "Updated", "removed": "Removed (no longer used)",
               "kept": "Left alone (the app has its own version)"}
