@@ -1,0 +1,10 @@
+/* The two theme fonts: IBM Plex Sans (everything) and IBM Plex Mono (code, keys, numbers that line up).
+   SIL Open Font License. Load this once per app, or point your own @font-face at your own copies. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url('./fonts/IBMPlexSans-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; font-display: swap; src: url('./fonts/IBMPlexSans-Medium.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; font-display: swap; src: url('./fonts/IBMPlexSans-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url('./fonts/IBMPlexMono-Medium.woff2') format('woff2'); }
+/* Drift's new look: Atkinson Hyperlegible Next (Braille Institute, SIL Open Font License, fonts/OFL-Atkinson.txt). Made so letters and
+   numbers can't be mixed up (0 O, 1 l I, 8 B), which matters for model numbers. One file holds every weight. */
+@font-face { font-family: 'Atkinson Next'; font-weight: 200 800; font-display: swap; src: url('./fonts/AtkinsonNext.woff2') format('woff2'); }
+@font-face { font-family: 'Atkinson Next'; font-style: italic; font-weight: 200 800; font-display: swap; src: url('./fonts/AtkinsonNext-Italic.woff2') format('woff2'); }

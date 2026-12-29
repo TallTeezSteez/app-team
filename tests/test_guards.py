@@ -195,6 +195,22 @@ class Look(AppCase):
         self.put("theme/tokens.css", ":root { --a: #000; }\n")
         self.assertIn("changed inside this app, like theme/tokens.css", self.found()[0])
 
+    def test_finds_the_team_folder_by_itself(self):
+        with self.assertRaises(SystemExit):
+            look.nearby(self.app)
+        spot = self.app.parent / "app-team/theme"
+        spot.mkdir(parents=True)
+        (spot / "tokens.css").write_text("x", encoding="utf-8")
+        self.assertEqual(look.nearby(self.app), spot)
+
+    def test_the_look_kept_here_is_whole(self):
+        root = Path(__file__).resolve().parent.parent
+        self.assertTrue(look.here(root / "theme"))
+        with mock.patch("builtins.print"):
+            look.update(self.app, root / "theme")
+        self.assertTrue((self.app / "theme/fonts/OFL.txt").is_file())
+        self.assertTrue((self.app / "theme/themes.json").is_file())
+
     def test_a_look_that_was_never_copied_with_the_script(self):
         self.put("theme/README.md", "Version 2026-12-16\n")
         self.put("theme/tokens.css", "a\n")

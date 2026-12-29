@@ -95,7 +95,7 @@ They hand work to each other inside T3 Code. I don't copy anything between them.
 ## Start a new app
 
 1. Tell the Lead: `/team-idea-check`, with the idea.
-2. A clear yes? `/team-new-app`. The Lead makes the repo and `python install.py <app folder> --new` adds the team and the starter pages.
+2. A clear yes? `/team-new-app`. The Lead makes the repo and `python install.py <app folder> --new` adds the team, the family look and the starter pages.
 
 ## Put it in an app, or update it
 
@@ -115,6 +115,7 @@ The app's own rules always win. The installer keeps every word of its `AGENTS.md
 
 - `team/roster.json`: who's on the team, and which model each one uses
 - `team/roles/`: what each specialist knows
+- `theme/`: the family look itself, colors, fonts, buttons and all the themes. Open `theme/preview.html` to see it. Every app holds a copy
 - `team/shared/`: the Lead's playbook, team rules, family look, stack, server and business pages, how real companies do it, toolkit, word book
 - `team/skills/`: the slash commands
 - `team/*.py`: small free helpers: board, directions, branch check, personal info check, family look check, keys running out, usage left, local model, clean-up, team check
