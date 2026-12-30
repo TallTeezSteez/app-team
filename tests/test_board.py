@@ -24,6 +24,11 @@ class FakeGitHub:
 
     def __call__(self, root, *args, text=None):
         action = args[1]
+        if action == "pin":
+            self.pinned = int(args[2])
+            return ""
+        if args[0] == "api" and "/issues/" in action:
+            return json.dumps({"state": "open", "title": "A job"})
         if args[0] == "pr":
             return json.dumps(self.pulls)
         if action == "comment":
@@ -69,6 +74,9 @@ class WithHub(unittest.TestCase):
         self.app = self.base / "app"
         self.app.mkdir()
         self.copy = self.base / "board.md"
+        no_chat = mock.patch.dict("os.environ", {"T3CODE_THREAD_ID": ""})
+        no_chat.start()
+        self.addCleanup(no_chat.stop)
         quick = mock.patch.object(board.time, "sleep")
         quick.start()
         self.addCleanup(quick.stop)
@@ -100,15 +108,15 @@ class Board(WithHub):
 
     def test_edit_then_save_stamps_who_and_can_save_again(self):
         board.edit(self.app, self.copy)
-        self.add_rows(self.copy, ("Cannons · #7", "job/cannons"))
+        self.add_rows(self.copy, ("Cannons (#7)", "job/cannons"))
         board.save(self.app, self.copy, "Cannon thread")
         body = self.hub.issues[5]["body"]
-        self.assertIn("Cannons · #7", body)
+        self.assertIn("Cannons (#7)", body)
         self.assertRegex(body, r"Last updated: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4} by Cannon thread")
         self.assertEqual(self.hub.issues[3]["body"], "x")
         self.copy = self.copy.with_name("second.md")
         board.edit(self.app, self.copy)
-        self.add_rows(self.copy, ("Sails", "job/sails"))
+        self.add_rows(self.copy, ("Sails (#8)", "job/sails"))
         board.save(self.app, self.copy, "Sail thread")
         self.assertIn("job/cannons", self.hub.issues[5]["body"])
 
@@ -116,8 +124,8 @@ class Board(WithHub):
         other = self.base / "other.md"
         board.edit(self.app, self.copy)
         board.edit(self.app, other)
-        self.add_rows(self.copy, ("Cannons", "job/cannons"))
-        self.add_rows(other, ("Sails", "job/sails"))
+        self.add_rows(self.copy, ("Cannons (#7)", "job/cannons"))
+        self.add_rows(other, ("Sails (#8)", "job/sails"))
         board.save(self.app, self.copy, "A")
         message = self.stopped(board.save, self.app, other, "B")
         self.assertIn("job/cannons", message)
@@ -155,7 +163,8 @@ class Board(WithHub):
         self.stopped(board.need, self.app)
         board.new(self.app)
         self.assertEqual(board.need(self.app)["number"], 9)
-        self.assertEqual(self.hub.issues[9]["title"].split(" | ")[:2], ["BOARD", "app"])
+        self.assertEqual(self.hub.issues[9]["title"], "BOARD | app")
+        self.assertEqual(self.hub.pinned, 9)
 
     def test_two_new_boards_at_once_leave_one(self):
         self.use(FakeGitHub((3, "A normal job", "x")))
@@ -182,7 +191,7 @@ class Board(WithHub):
         with mock.patch.object(board, "APP", "meals"):
             self.assertIsNone(board.find(self.app))
             board.new(self.app)
-            self.assertEqual(self.hub.issues[9]["title"], "BOARD | app/meals | Start here: goal, doing now, next, done")
+            self.assertEqual(self.hub.issues[9]["title"], "BOARD | app/meals")
             self.assertEqual(board.need(self.app)["number"], 9)
 
     def settings(self, **what):
@@ -326,7 +335,8 @@ class Board(WithHub):
         self.assertIn("Done already has **012**", self.stopped(board.take, over, "Horn tweaks (#30)", "A", "a", "b", "job/x"))
         page = board.done(board.take(self.body(), "Harbour map (#65)", "A", "a", "b", "job/x"), "#65", "A", "PR #66")
         self.assertIn("Done already has Harbour map", self.stopped(board.take, page, "Map care (#65)", "B", "a", "b", "job/y"))
-        self.assertIn("| Horn tweaks, part 2 (#30) | a |", board.take(over, "Horn tweaks, part 2 (#30)", "A", "a", "b", "job/x"))
+        self.stopped(board.take, over, "Horn tweaks, part 2 (#30)", "A", "a", "b", "job/x")
+        self.assertIn("| Horn tweaks, part 2 (#31) | a |", board.take(over, "Horn tweaks, part 2 (#31)", "A", "a", "b", "job/x"))
         self.assertIn("| 007 Big crab, part 2 | a |", board.take(over, "007 Big crab, part 2", "A", "a", "b", "job/x"))
 
     def test_taking_a_job_keeps_what_next_said(self):
@@ -346,7 +356,7 @@ class Board(WithHub):
     def test_a_draft_with_changes_is_not_copied_over(self):
         board.edit(self.app, self.copy)
         board.edit(self.app, self.copy)
-        self.add_rows(self.copy, ("Sails", "job/sails"))
+        self.add_rows(self.copy, ("Sails (#8)", "job/sails"))
         draft = self.copy.read_text(encoding="utf-8")
         self.assertIn("aren't saved yet", self.stopped(board.edit, self.app, self.copy))
         self.assertEqual(self.copy.read_text(encoding="utf-8"), draft)
@@ -356,7 +366,7 @@ class Board(WithHub):
         self.copy = self.copy.with_name("second.md")
         board.edit(self.app, self.copy)
         self.assertIn("Sails", self.copy.read_text(encoding="utf-8"))
-        self.add_rows(self.copy, ("Ropes", "job/ropes"))
+        self.add_rows(self.copy, ("Ropes (#9)", "job/ropes"))
         real = board.put
 
         def slow(*args):
@@ -460,7 +470,7 @@ class Board(WithHub):
 
     def test_a_whole_page_that_lands_on_another_puts_theirs_back(self):
         board.edit(self.app, self.copy)
-        self.add_rows(self.copy, ("Cannons", "job/cannons"))
+        self.add_rows(self.copy, ("Cannons (#7)", "job/cannons"))
         self.hub.at_edit = lambda text: board.take(text, "Sails", "B", "Started", "Sew", "job/sails")
         self.assertIn("job/sails", self.stopped(board.save, self.app, self.copy, "A"))
         self.assertEqual([board.branch_of(row) for _, row in board.table(self.body(), "Doing now")], ["job/sails"])
@@ -474,7 +484,7 @@ class Board(WithHub):
 
         def whole_page():
             board.edit(self.app, self.copy)
-            self.add_rows(self.copy, ("Mine", "job/mine"))
+            self.add_rows(self.copy, ("Mine (#11)", "job/mine"))
             board.save(self.app, self.copy, "Lead")
 
         def has(name, column=0, value=""):
@@ -643,7 +653,7 @@ class Board(WithHub):
 
         def whole_page():
             board.edit(self.app, self.copy)
-            self.add_rows(self.copy, ("Mine", "job/mine"))
+            self.add_rows(self.copy, ("Mine (#11)", "job/mine"))
             board.save(self.app, self.copy, "A")
 
         ours = (lambda: self.do(board.ask, "Mine?"), lambda: self.do(board.update, "Paddle", "A", "Further"),
@@ -807,7 +817,7 @@ class Board(WithHub):
         self.assertEqual(precheck.on_board(self.app, "job/sails")[0][0], "LOOK")
         self.assertEqual(precheck.on_board(self.app, "job/sails", gate=True)[0][0], "FAIL")
         self.hub.issues.pop(5)
-        self.assertEqual(precheck.on_board(self.app, "job/sails", gate=True)[0][0], "LOOK")
+        self.assertEqual(precheck.on_board(self.app, "job/sails", gate=True)[0][0], "FAIL")
         with mock.patch.object(board, "gh", side_effect=SystemExit("offline")):
             self.assertEqual(precheck.on_board(self.app, "job/sails")[0][0], "LOOK")
 

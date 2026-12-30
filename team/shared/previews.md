@@ -25,7 +25,7 @@ The owner keeps going while testing happens beside it. He never waits for a chec
 **A link that asks him to sign in to Vercel** is normal: previews are private. He signs in once per device.
 
 ## Check lane
-1. Open one pull request from `next` to the main version. Put it on the board: `--take "Batch check DATE" --branch next`. Check one fixed commit, so building can go on.
+1. Open one pull request from `next` to the main version. Put it on the board: `--take "Batch check DATE (#12)" --branch next`. Check one fixed commit, so building can go on.
 2. Scripts first, on GitHub's machines. Then one tester for the whole batch. A reviewer only if it holds a large job, and only for that job.
 3. **His next request comes first.** Stop after the check that's running, write down in the pull request what passed at which commit, and go on later.
 4. A problem goes to Doing now as a job for `next`. After the fix, run only what failed and what the fix could have broken.

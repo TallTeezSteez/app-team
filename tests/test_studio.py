@@ -177,7 +177,7 @@ class Review(unittest.TestCase):
             self.assertEqual(precheck.signed_off(precheck.EXAMPLE + "\n" + tail, self.head)[0][0], "FAIL")
 
     def test_only_team_signoffs_and_all_pages(self):
-        first = {"body": precheck.EXAMPLE, "author_association": "OWNER", "head": {"sha": self.head}}
+        first = {"body": precheck.EXAMPLE, "author_association": "OWNER", "head": {"sha": self.head}, "base": {"ref": "main"}}
         reject = {"body": precheck.EXAMPLE.replace("PASS", "SEND BACK"), "author_association": "COLLABORATOR"}
         outsider = {"body": precheck.EXAMPLE, "author_association": "NONE"}
         responses = [mock.Mock(returncode=0, stdout=json.dumps(v)) for v in (first, [first] * 100, [reject, outsider])]

@@ -170,7 +170,7 @@ def pull_request(root, number):
         if len(comments) < 100:
             break
         page += 1
-    return "\n".join(bodies), pull["head"]["sha"], pull["head"].get("ref", ""), f"{pull.get('title') or ''}\n{pull['body'] or ''}"
+    return "\n".join(bodies), pull["head"]["sha"], pull["head"].get("ref", ""), f"{pull.get('title') or ''}\n{pull['body'] or ''}", pull["base"]["ref"]
 
 
 def expected(root, commit, target):
@@ -246,13 +246,38 @@ def on_board(root, branch, gate=False):
             pages.append(board.find(root))
         pages = [page for page in pages if page]
         page = bool(pages)
-        if page and not any(branch == board.branch_of(row) for found in pages for _, row in board.table(found["body"], "Doing now")):
+        jobs = [row[0] for found in pages for _, row in board.table(found["body"], "Doing now")
+                if branch and branch == board.branch_of(row)]
+        if page and not jobs:
             return [("FAIL" if gate else "LOOK", f"{branch} isn't on the board. Add it: .team/run.cmd board.py --take JOB ...")]
+        if gate:
+            for title in jobs:
+                board.job_issue(root, title)
     except SystemExit as problem:
         return [("FAIL" if gate else "LOOK", f"Couldn't check the board. {problem}")]
     finally:
         board.APP = None
-    return [] if page else [("LOOK", "This app has no board yet. Make one with .team/board.md")]
+    return [] if page else [("FAIL" if gate else "LOOK", "This app has no board yet. Make one with .team/board.md")]
+
+
+def progress(root, head, base):
+    """Ask the Lead about visible changes. Compare the PR commits, including on a different checkout."""
+    diff = f"{base}...{head}"
+    paths = names(root, "diff", "--name-only", diff)
+    product = [p for p in paths if not re.search(
+        r"^(?:\.|docs/|scripts/|tools/)|(?:^|/)(?:tests?|__tests__|spec)/|\.(?:test|spec)\.|(?:\.md|\.lock|lock\.json)$", p, re.I)]
+    found = []
+    if product:
+        log = git(root, "diff", "--unified=0", diff, "--", "CHANGELOG.md")
+        if not re.search(r"^\+[-*] \S", log, re.M):
+            found.append(("LOOK", "Can people notice this change? Add a line to CHANGELOG.md."))
+    visual = any(re.search(r"\.(?:[jt]sx?|tsx?|html?|s?css|vue|svelte|svg|png|webp|xaml|swift|kt|dart|qml|cs|py|cpp)$|"
+                           r"(^|/)(ui|views?|theme|screens?|components?|pages?)/", p, re.I) for p in product)
+    if visual:
+        shots = names(root, "diff", "--name-only", "--diff-filter=AM", diff)
+        if not any(re.fullmatch(r"docs/showcase/[1-6]\.jpg", path) for path in shots):
+            found.append(("LOOK", "Did the look change? The pictures in docs/showcase may be old. Refresh the affected views."))
+    return found
 
 
 def main():
@@ -268,10 +293,11 @@ def main():
         sys.exit("This isn't inside a Git project.")
     root = Path(top).resolve()
     if args.pr:
-        text, head, branch, own_text = pull_request(root, args.pr)
+        text, head, branch, own_text, target = pull_request(root, args.pr)
         git(root, "fetch", "--quiet", "origin")
         git(root, "fetch", "--quiet", "origin", f"refs/pull/{args.pr}/head")
         found = signed_off(text, head) + green(root, args.pr, head) + nothing_private(root, head, own_text) + on_board(root, branch, gate=True)
+        found += progress(root, head, f"origin/{target}")
         for kind, text in found:
             print(f"{kind}  {text}")
         failed = any(kind == "FAIL" for kind, _ in found)

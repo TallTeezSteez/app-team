@@ -31,6 +31,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 import privacy  # noqa: E402
@@ -150,8 +151,8 @@ def tidy(text):
 def numbers(root):
     """The open issues that are this app's board. It should be one."""
     listed = ask_gh(root, "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title")
-    start = key(f"{PAGE.title} {whose(root)} |")
-    return sorted(issue["number"] for issue in listed if key(issue["title"]).startswith(start))
+    start = key(f"{PAGE.title} {whose(root)}")
+    return sorted(issue["number"] for issue in listed if key(issue["title"]) == start or key(issue["title"]).startswith(start + " | "))
 
 
 def find(root):
@@ -221,7 +222,7 @@ def same(one, other):
     return words[0] == words[1] if any(words) else key(one) == key(other)
 
 
-ISSUE = re.compile(r"(?<![\w/-])#\d+")  # in this repo. One in another repo is written kitted#12
+ISSUE = re.compile(r"(?<![\w/-])#\d+")  # in this repo. One in another repo is written other-repo#12
 REFS = r"(?:(?:pr |pull request |pull )?#\d+(?:,? and |, ?| & ?)?)+"
 
 
@@ -269,7 +270,7 @@ def problems(text):
     found += [twice(text, part) for part in PAGE.parts if twice(text, part)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
-    size = len(STAMP.sub("", text))
+    size = len(CHATS.sub("", STAMP.sub("", text)))
     if size > LIMIT:
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
@@ -375,8 +376,51 @@ def signed(text, by):
     return STAMP.sub(lambda _: stamp, tidy(text), count=1)
 
 
-def ready(text, by):
+CHATS = re.compile(r"^Chats:.*\n?", re.M)
+THREAD = r"https://app\.t3\.codes/threads/[\w%.-]+/[\w%.-]+"
+
+
+def chat_link():
+    chat = os.environ.get("T3CODE_THREAD_ID", "").strip()
+    home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3")
+    try:
+        pc = (home / "userdata" / "environment-id").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+    return f"https://app.t3.codes/threads/{quote(pc, safe='')}/{quote(chat, safe='')}" if pc and chat else ""
+
+
+def with_chat(root, text, by):
+    """Rebuild from active rows only. Never publish chat identifiers on unknown or public repos."""
+    if not CHATS.search(text) and not os.environ.get("T3CODE_THREAD_ID"):
+        return text
+    link = chat_link()
+    old = dict(re.findall(rf"\[([^\]]+)\]\(({THREAD})\)", "".join(CHATS.findall(text))))
+    clean = re.sub(r"\n{3,}", "\n\n", CHATS.sub("", text))
+    if not (old or link):
+        return clean
+    try:
+        if not origin(root)[0] or ask_gh(root, "repo", "view", "--json", "visibility")["visibility"] != "PRIVATE":
+            return clean
+    except SystemExit:
+        return clean
+    names = dict.fromkeys(row[4] for _, row in table(clean, "Doing now") if len(row) == len(COLUMNS))
+    links = []
+    for name in names:
+        url = link if link and same(name, by) else old.get(name)
+        if url and not re.search(r"[\[\]\\|]", name):
+            links.append(f"[{name}]({url})")
+    if not links:
+        return clean
+    return STAMP.sub(lambda m: m.group() + "\n\nChats: " + " · ".join(links), clean, count=1)
+
+
+def ready(root, text, by):
     """The page with its new stamp, or a stop that says why it can't be the board. Nothing is written yet."""
+    if PAGE is BOARD and len(heads(text, "Doing now")) == 1:
+        if re.search(THREAD, CHATS.sub("", text)):
+            sys.exit("Leave T3 links to the automatic Chats line.")
+        text = with_chat(root, text, by)
     text = signed(text, by)
     wrong = problems(text)
     if wrong:
@@ -431,7 +475,8 @@ def clash(*changes):
 
 def give_back(root, base, live, theirs, by):
     """Our save, live, landed on top of theirs, which was made from base. Put theirs back."""
-    saved, newer = put(root, live, signed(theirs, f"{by}, putting back another thread's save"), (base, theirs))
+    restored = with_chat(root, theirs, "") if PAGE is BOARD else theirs
+    saved, newer = put(root, live, signed(restored, f"{by}, putting back another thread's save"), (base, theirs))
     if newer is not None:
         clash((base, theirs), (live, newer))
 
@@ -450,7 +495,7 @@ def change(root, by, how, about=None):
             if now != seen:
                 sys.exit("Not saved: another thread changed this while you were saving. Look at the board, then try again.\n"
                          f"It was:\n{seen or 'not there'}\nNow it is:\n{now or 'not there'}")
-            page = ready(how(text), by)
+            page = ready(root, how(text), by)
         except SystemExit:  # every refusal comes from here, before anything is written
             if covered:  # theirs rules ours out, like a job or branch they just took
                 give_back(root, base, live, text, by)
@@ -517,16 +562,15 @@ def twin(text, name):
             sys.exit(f"Doing now already has {row[0]}, by {row[4]}. If that's the job, use its name. "
                      "If it's another job, give yours a name without that number.")
     issues = {f"#{n}" for n in own_issues(name)}
-    if re.search(r"\bpart \w+", key(name)):  # a next part keeps the number and the issue
-        issues = set()
+    if re.search(r"\bpart \w+", key(name)):  # a next part can keep the job number, but needs a new issue
         if number:
             mine.discard(number.group())
     for _, row in table(text, "Done"):
         if len(row) > 2 and issues & {*ISSUE.findall(row[2]), *(f"#{n}" for n in own_issues(row[1]))}:
-            sys.exit(f"Done already has {row[1]} ({row[2]}). If there's more to do on it, say so in the name, like \"Sails, part 2 (#12)\".")
+            sys.exit(f"Done already has {row[1]} ({row[2]}). Give the next part a new issue and name.")
         for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Oars, **007** Crab
             if mine & (names(title) | names(title_of(title))):
-                sys.exit(f"Done already has {title}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
+                sys.exit(f"Done already has {title}. Give the next part a new issue and name.")
 
 
 def about_job(text, name):
@@ -694,6 +738,44 @@ def edit(root, path):
     print(f"Copied board #{board['number']} to {path}. Change only your own rows, then use --save.")
 
 
+def check_edits(root, before, mine):
+    """Apply the same rules to manual edits, leaving unrelated older rows alone."""
+    old, new = ([row for _, row in table(page, "Doing now")] for page in (before, mine))
+    def queue(page):
+        lines, start, end = span(page, "Next")
+        return [re.sub(r"^\d+\. ", "", line) for line in lines[start:end] if line.strip()]
+
+    earlier, waiting = queue(before), queue(mine)
+    branches = {branch_of(row) for row in new if branch_of(row)}
+    active = {n for title in [r[0] for r in new] + [title_of(line) for line in waiting] for n in own_issues(title)}
+    for row in old:
+        if len(row) != len(COLUMNS) or row in new:
+            continue
+        if branch_of(row) not in branches and not active.intersection(own_issues(row[0])):
+            sys.exit("Keep unfinished work on the board with --update or move its issue to Next. Use --done only for finished jobs.")
+    seen = set()
+
+    def check(title, changed):
+        if changed:
+            job_issue(root, title)
+        for number in own_issues(title):
+            if number in seen:
+                sys.exit(f"Two jobs use #{number}. Each needs its own issue.")
+            seen.add(number)
+
+    for row in new:
+        check(row[0], row not in old)
+    for line in waiting:
+        check(title_of(line), line not in earlier)
+    was, a, b = span(before, "Waiting on the owner")
+    lines, start, end = span(mine, "Waiting on the owner")
+    for line in lines[start:end]:
+        if line.strip() and line != "- [ ] Nothing yet." and line not in was[a:b]:
+            if not line.startswith("- [ ] "):
+                sys.exit("Start each question with '- [ ] '.")
+            question(line[6:])
+
+
 def save(root, path, by):
     path = outside(root, path)
     if not path.is_file() or not start_of(path).is_file():
@@ -703,11 +785,13 @@ def save(root, path, by):
     if mine == before:
         print("Nothing changed, so nothing was saved.")
         return
-    mine = ready(mine, by)
+    mine = ready(root, mine, by)
     kept = [row for _, row in table(mine, "Doing now")]
     for _, row in table(before, "Doing now"):
         if len(row) == len(COLUMNS) and not same(row[4], by) and row not in kept:
             mine_only(row, by)
+    if PAGE is BOARD:
+        check_edits(root, before, mine)
     saved, newer = put(root, before, mine)
     if newer is not None:
         if saved:  # it landed on top of theirs, so theirs goes back
@@ -728,14 +812,21 @@ def template():
 def new(root):
     board = find(root)
     if board:
+        if PAGE is BOARD:
+            gh(root, "issue", "pin", str(board["number"]))
         sys.exit(f"This app already has one: {board['url']}")
-    url = gh(root, "issue", "create", "--title", f"{PAGE.title} {whose(root)} | {PAGE.opening}",
-             "--body-file", "-", text=template()).strip()
+    title = f"{PAGE.title} {whose(root)}"
+    body = template().replace("1. The next job.", "") if PAGE is BOARD else template()
+    url = gh(root, "issue", "create", "--title", title if PAGE is BOARD else f"{title} | {PAGE.opening}",
+             "--body-file", "-", text=body).strip()
     mine, first = int(url.rsplit("/", 1)[-1]), min(numbers(root), default=0)
     if first and first < mine:  # another thread made one at the same moment, so ours goes
         gh(root, "issue", "close", str(mine))
         sys.exit(f"Another thread just made one, #{first}. Use that one. The extra one is closed.")
-    print(f"Made {url}\nNow fill it in with {PAGE.fill}.")
+    print(f"Made {url}")
+    if PAGE is BOARD:
+        gh(root, "issue", "pin", str(mine))
+    print(f"Now fill it in with {PAGE.fill}.")
 
 
 def show(root):
@@ -745,6 +836,52 @@ def show(root):
     if old:
         print("LOOKS OUT OF DATE. Fix what belongs to your job, and tell the owner about the rest:")
         print("\n".join(f"  {line}" for line in old))
+
+
+def job_issue(root, title, finishing=False):
+    """Only a real job issue in this repo. A PR shares the same numbering."""
+    numbers = own_issues(title)
+    if len(numbers) != 1:
+        sys.exit("Give the job one issue of its own, like Schedule (#12). For an older row, add it with --edit and --save.")
+    number = numbers[0]
+    issue = json.loads(gh(root, "api", f"repos/{{owner}}/{{repo}}/issues/{number}"))
+    if "pull_request" in issue or issue["title"].startswith(("BOARD |", "DIRECTIONS |")):
+        sys.exit(f"#{number} isn't a job issue.")
+    if issue["state"] != "open":
+        if finishing and issue.get("state_reason") == "completed":
+            return None
+        sys.exit(f"#{number} isn't open.")
+    return number
+
+
+def finish(root, name, by, where, what=None):
+    close = None
+
+    def move(text):
+        nonlocal close
+        result = done(text, name, by, where, what)
+        close = job_issue(root, must_have(text, name)[1][0], finishing=True)
+        return result
+
+    try:
+        change(root, by, move, lambda text: about_job(text, name))
+    except SystemExit as error:
+        if close:
+            sys.exit(f"{error}\nCheck the board. If this job reached Done, close #{close} as completed.")
+        raise
+    if close:
+        try:
+            gh(root, "issue", "close", close, "--reason", "completed")
+        except SystemExit as error:
+            sys.exit(f"The board is updated. Close #{close} as completed now. {error}")
+
+
+def question(line):
+    match = re.fullmatch(r"[^?\n]+\? [^?\n]+ Answers: ([^?\n]+)", line.strip())
+    answers = match[1].split(" / ") if match else []
+    if not 2 <= len(answers) <= 4 or not all(a.strip() for a in answers):
+        sys.exit("Use one line: Question? Why it matters. Answers: A / B (two to four choices).")
+    return line
 
 
 def main():
@@ -783,18 +920,20 @@ def main():
     if len(by) > 100:
         parser.error("keep --by under 100 characters")
     if args.take is not None:
-        change(root, by, lambda text: take(text, args.take, by, args.stands, args.next, args.branch, args.giver),
-               lambda text: about_job(text, args.take))
+        def start(text):
+            result = take(text, args.take, by, args.stands, args.next, args.branch, args.giver)
+            job_issue(root, must_have(result, args.take)[1][0])
+            return result
+        change(root, by, start, lambda text: about_job(text, args.take))
     elif args.update is not None:
         change(root, by, lambda text: update(text, args.update, by, args.stands, args.next, args.branch),
                lambda text: about_job(text, args.update))
     elif args.done is not None:
         if not args.where:
             parser.error("--done needs --where, like \"#12\", so anyone can see the proof")
-        change(root, by, lambda text: done(text, args.done, by, args.where, args.what),
-               lambda text: about_job(text, args.done))
+        finish(root, args.done, by, args.where, args.what)
     elif args.ask is not None:
-        change(root, by, lambda text: ask(text, args.ask))
+        change(root, by, lambda text: ask(text, question(args.ask)))
     elif args.answered is not None:
         change(root, by, lambda text: answered(text, args.answered),
                lambda text: about_box(text, "Waiting on the owner", args.answered))

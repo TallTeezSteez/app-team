@@ -3,3 +3,4 @@
 
 # Windows scripts keep Windows line endings
 *.cmd text eol=crlf
+docs/showcase/*.jpg -filter -diff -merge

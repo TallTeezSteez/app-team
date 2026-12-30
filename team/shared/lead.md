@@ -64,6 +64,8 @@ For a feature across roles, name who decides what in the job's issue: the produc
   `CHECK: medium | built by Claude Sonnet, thread A | checked by Codex Sol, thread B | PASS | abc1234`
   For a large job: `checked by tester <who> and reviewer <who>`. For a small one, the Lead may be the checker. Use distinct names with thread IDs. Put the latest CHECK on its own line in a new comment. After a push, look at what changed and renew it at the new commit only after affected checks pass.
 
+**Before every pull request**, update the changelog for visible changes, proven milestones and any pictures affected by a new look (`.team/showcase.md`). Resolve progress reminders before merging.
+
 **Sign off when:** every "Done when" has proof, the checker said PASS, `precheck.py` is clean, and he said go. Run `.team/run.cmd precheck.py --pr <number>`; don't merge on a FAIL. Then merge the way the app's AGENTS.md says, check every job in it off with `board.py --done`, add one row to the scoreboard (medium and large only), and tell the owner what changed, how to try it click by click, and what wasn't tested.
 
 ## When the owner tries it
