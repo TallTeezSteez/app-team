@@ -6,6 +6,15 @@ from test_team import AppCase, git, install, precheck
 
 
 class Progress(WithHub):
+    def test_repair_issue_numbers_and_requeue_without_closing(self):
+        old = board.take(board.template(), "Plan (#3, #4)", "Lead", "Started", "Try", "plan")
+        fixed = old.replace("#3, #4", "#3")
+        board.check_edits(self.app, old, fixed)
+        board.check_edits(self.app, fixed, fixed.replace("#3", "#4"))
+        waiting = board.template().replace("1. The next job.", "1. Plan (#3).\n2. The next job.")
+        board.check_edits(self.app, fixed, waiting)
+        self.assertIn(3, self.hub.issues)
+
     def test_manual_edits_cannot_skip_the_issue_or_question_rules(self):
         start = board.template()
         active = board.take(start, "Schedule (#3)", "Lead", "Started", "Try", "plan")

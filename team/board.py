@@ -741,11 +741,18 @@ def edit(root, path):
 def check_edits(root, before, mine):
     """Apply the same rules to manual edits, leaving unrelated older rows alone."""
     old, new = ([row for _, row in table(page, "Doing now")] for page in (before, mine))
+    def queue(page):
+        lines, start, end = span(page, "Next")
+        return [re.sub(r"^\d+\. ", "", line) for line in lines[start:end] if line.strip()]
+
+    earlier, waiting = queue(before), queue(mine)
+    branches = {branch_of(row) for row in new if branch_of(row)}
+    active = {n for title in [r[0] for r in new] + [title_of(line) for line in waiting] for n in own_issues(title)}
     for row in old:
         if len(row) != len(COLUMNS) or row in new:
             continue
-        if not any(own_issues(row[0]) == own_issues(r[0]) if own_issues(row[0]) else branch_of(r) == branch_of(row) for r in new):
-            sys.exit("Use --done to remove a job and close its issue.")
+        if branch_of(row) not in branches and not active.intersection(own_issues(row[0])):
+            sys.exit("Keep unfinished work on the board with --update or move its issue to Next. Use --done only for finished jobs.")
     seen = set()
 
     def check(title, changed):
@@ -758,18 +765,15 @@ def check_edits(root, before, mine):
 
     for row in new:
         check(row[0], row not in old)
-    for part in ("Next", "Waiting on the owner"):
-        was, a, b = span(before, part)
-        lines, start, end = span(mine, part)
-        for line in lines[start:end]:
-            if not line.strip() or line == "- [ ] Nothing yet.":
-                continue
-            if part == "Next":
-                check(title_of(re.sub(r"^\d+\. ", "", line)), line not in was[a:b])
-            elif line not in was[a:b]:
-                if not line.startswith("- [ ] "):
-                    sys.exit("Start each question with '- [ ] '.")
-                question(line[6:])
+    for line in waiting:
+        check(title_of(line), line not in earlier)
+    was, a, b = span(before, "Waiting on the owner")
+    lines, start, end = span(mine, "Waiting on the owner")
+    for line in lines[start:end]:
+        if line.strip() and line != "- [ ] Nothing yet." and line not in was[a:b]:
+            if not line.startswith("- [ ] "):
+                sys.exit("Start each question with '- [ ] '.")
+            question(line[6:])
 
 
 def save(root, path, by):
