@@ -185,6 +185,28 @@ class Look(AppCase):
         self.assertIn("LOOK Couldn't read", self.found("")[0])
         self.assertLess(look.order("1.9.0"), look.order("1.10.0"))
 
+    def test_old_look_warns_only_for_team_and_progress_files(self):
+        self.copy()
+        for name in (".team/board.py", ".github/workflows/team-checks.yml", "AGENTS.md",
+                     "README.md", "CHANGELOG.md", "docs/showcase/1.jpg", "docs/milestones.md"):
+            self.put(name, "sample")
+        self.save("install and document")
+        self.assertIn("LOOK This app has look", self.found("2027-01-02")[0])
+        self.assertFalse(look.progress_only(self.app, None))
+        self.put("app.py", "pass")
+        self.save("product change")
+        self.assertIn("FAIL This app has look", self.found("2027-01-02")[0])
+
+    def test_progress_does_not_excuse_changed_theme_or_moved_code(self):
+        self.copy()
+        self.put("README.md", "new")
+        self.save("progress")
+        self.put("theme/tokens.css", "changed")
+        self.assertTrue(any("FAIL The look was changed" in x for x in self.found("2027-01-02")))
+        git(self.app, "mv", "package.json", "CHANGELOG.md")
+        git(self.app, "commit", "-m", "move")
+        self.assertFalse(look.progress_only(self.app, "main"))
+
     def test_a_change_inside_the_app_fails(self):
         self.copy()
         path = self.app / "theme/tokens.css"
