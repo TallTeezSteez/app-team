@@ -6,6 +6,27 @@ from test_team import AppCase, git, install, precheck
 
 
 class Progress(WithHub):
+    def test_manual_edits_cannot_skip_the_issue_or_question_rules(self):
+        start = board.template()
+        active = board.take(start, "Schedule (#3)", "Lead", "Started", "Try", "plan")
+        board.check_edits(self.app, start, active)
+        self.stopped(board.check_edits, self.app, active, start)
+        for bad in (active.replace(" (#3)", ""), board.ask(start, "Tomorrow?"),
+                    start.replace("The next job.", "Schedule."), active.replace("The next job.", "Another (#3).")):
+            self.stopped(board.check_edits, self.app, start, bad)
+        self.hub.write(5, active.replace(" (#3)", ""))
+        self.assertEqual(precheck.on_board(self.app, "plan", gate=True)[0][0], "FAIL")
+
+    def test_uncertain_save_identifies_the_issue_to_check(self):
+        self.hub.write(5, board.take(board.template(), "Plan (#3)", "Lead", "Started", "Try", "plan"))
+        with mock.patch.object(board, "page_before", return_value=None):
+            self.assertIn("close #3", self.stopped(board.finish, self.app, "#3", "Lead", "#4"))
+        self.assertIn(3, self.hub.issues)
+
+    def test_existing_board_is_pinned_again(self):
+        self.stopped(board.new, self.app)
+        self.assertEqual(self.hub.pinned, 5)
+
     def test_only_active_chats_on_verified_private_repos(self):
         text = board.take(board.template(), "Plan (#3)", "Lead", "Active", "Try it", "plan")
         path = self.base / "userdata"

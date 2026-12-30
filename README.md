@@ -12,7 +12,7 @@ The owner isn't a developer. Plain words, and he shouldn't have to run or paste 
 1. **Get it.** Clone this repo next to the app's folder, or pull the latest if it's already there.
 2. **In an app's project:** start a branch from the latest main version, run `python install.py <app folder> --check`, tell him in a few lines what it adds and what it leaves alone, then run it without `--check`. No `python` on the PC? `team\run.cmd ..\install.py <app folder>` finds one.
 3. **Brand-new app:** use an empty Git project and `--new`, then follow `team/skills/team-new-app/SKILL.md`.
-4. Run `.team/run.cmd check_setup.py` in the app and fix anything marked FIX. No board yet? Make and pin it with `.team/board.md`. Set up the progress page with `.team/showcase.md`. More than one app in the repo? Put their names in `.team/app.json` first.
+4. Run `.team/run.cmd check_setup.py` in the app and fix anything marked FIX. No board yet? Make and pin it with `.team/board.md`. On older boards, use `--edit` and `--save` to add each missing job issue number in brackets. Set up the progress page with `.team/showcase.md`. More than one app in the repo? Put their names in `.team/app.json` first.
 5. Open a pull request. The app's own rules decide who merges.
 6. Read `.team/lead.md` and act as the Lead from there, or tell him to start a new thread and type `/team`.
 

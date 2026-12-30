@@ -270,7 +270,7 @@ def problems(text):
     found += [twice(text, part) for part in PAGE.parts if twice(text, part)]
     if not STAMP.search(text):
         found.append("The 'Last updated:' line is missing")
-    size = len(STAMP.sub("", text))
+    size = len(CHATS.sub("", STAMP.sub("", text)))
     if size > LIMIT:
         found.append(f"It's {size:,} characters, over {LIMIT:,}. Move details to each job's own issue")
     if SECRET.search(text):
@@ -562,16 +562,15 @@ def twin(text, name):
             sys.exit(f"Doing now already has {row[0]}, by {row[4]}. If that's the job, use its name. "
                      "If it's another job, give yours a name without that number.")
     issues = {f"#{n}" for n in own_issues(name)}
-    if re.search(r"\bpart \w+", key(name)):  # a next part keeps the number and the issue
-        issues = set()
+    if re.search(r"\bpart \w+", key(name)):  # a next part can keep the job number, but needs a new issue
         if number:
             mine.discard(number.group())
     for _, row in table(text, "Done"):
         if len(row) > 2 and issues & {*ISSUE.findall(row[2]), *(f"#{n}" for n in own_issues(row[1]))}:
-            sys.exit(f"Done already has {row[1]} ({row[2]}). If there's more to do on it, say so in the name, like \"Sails, part 2 (#12)\".")
+            sys.exit(f"Done already has {row[1]} ({row[2]}). Give the next part a new issue and name.")
         for title in re.split(r"[,;]\s*(?=\*\*\d)", row[1]) if len(row) > 1 else []:  # one row can hold several: **008** Oars, **007** Crab
             if mine & (names(title) | names(title_of(title))):
-                sys.exit(f"Done already has {title}. If there's more to do on it, say so in the name, like \"Sails, part 2\".")
+                sys.exit(f"Done already has {title}. Give the next part a new issue and name.")
 
 
 def about_job(text, name):
@@ -739,6 +738,40 @@ def edit(root, path):
     print(f"Copied board #{board['number']} to {path}. Change only your own rows, then use --save.")
 
 
+def check_edits(root, before, mine):
+    """Apply the same rules to manual edits, leaving unrelated older rows alone."""
+    old, new = ([row for _, row in table(page, "Doing now")] for page in (before, mine))
+    for row in old:
+        if len(row) != len(COLUMNS) or row in new:
+            continue
+        if not any(own_issues(row[0]) == own_issues(r[0]) if own_issues(row[0]) else branch_of(r) == branch_of(row) for r in new):
+            sys.exit("Use --done to remove a job and close its issue.")
+    seen = set()
+
+    def check(title, changed):
+        if changed:
+            job_issue(root, title)
+        for number in own_issues(title):
+            if number in seen:
+                sys.exit(f"Two jobs use #{number}. Each needs its own issue.")
+            seen.add(number)
+
+    for row in new:
+        check(row[0], row not in old)
+    for part in ("Next", "Waiting on the owner"):
+        was, a, b = span(before, part)
+        lines, start, end = span(mine, part)
+        for line in lines[start:end]:
+            if not line.strip() or line == "- [ ] Nothing yet.":
+                continue
+            if part == "Next":
+                check(title_of(re.sub(r"^\d+\. ", "", line)), line not in was[a:b])
+            elif line not in was[a:b]:
+                if not line.startswith("- [ ] "):
+                    sys.exit("Start each question with '- [ ] '.")
+                question(line[6:])
+
+
 def save(root, path, by):
     path = outside(root, path)
     if not path.is_file() or not start_of(path).is_file():
@@ -753,6 +786,8 @@ def save(root, path, by):
     for _, row in table(before, "Doing now"):
         if len(row) == len(COLUMNS) and not same(row[4], by) and row not in kept:
             mine_only(row, by)
+    if PAGE is BOARD:
+        check_edits(root, before, mine)
     saved, newer = put(root, before, mine)
     if newer is not None:
         if saved:  # it landed on top of theirs, so theirs goes back
@@ -803,7 +838,7 @@ def job_issue(root, title, finishing=False):
     """Only a real job issue in this repo. A PR shares the same numbering."""
     numbers = own_issues(title)
     if len(numbers) != 1:
-        sys.exit("Give the job one issue of its own, like Schedule (#12).")
+        sys.exit("Give the job one issue of its own, like Schedule (#12). For an older row, add it with --edit and --save.")
     number = numbers[0]
     issue = json.loads(gh(root, "api", f"repos/{{owner}}/{{repo}}/issues/{number}"))
     if "pull_request" in issue or issue["title"].startswith(("BOARD |", "DIRECTIONS |")):
@@ -824,7 +859,12 @@ def finish(root, name, by, where, what=None):
         close = job_issue(root, must_have(text, name)[1][0], finishing=True)
         return result
 
-    change(root, by, move, lambda text: about_job(text, name))
+    try:
+        change(root, by, move, lambda text: about_job(text, name))
+    except SystemExit as error:
+        if close:
+            sys.exit(f"{error}\nCheck the board. If this job reached Done, close #{close} as completed.")
+        raise
     if close:
         try:
             gh(root, "issue", "close", close, "--reason", "completed")
