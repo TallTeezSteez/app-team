@@ -2,7 +2,10 @@
 
 <The annoying thing it fixes, in one sentence.>
 
-<A real picture of the app, with made-up data.>
+- <What you can do first>
+- <What else you can do>
+
+![First working screen](docs/showcase/1.jpg)
 
 Free and open source. Every feature, for everyone, with no ads and no tracking.
 

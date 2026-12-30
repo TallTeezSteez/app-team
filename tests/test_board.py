@@ -24,6 +24,11 @@ class FakeGitHub:
 
     def __call__(self, root, *args, text=None):
         action = args[1]
+        if action == "pin":
+            self.pinned = int(args[2])
+            return ""
+        if args[0] == "api" and "/issues/" in action:
+            return json.dumps({"state": "open", "title": "A job"})
         if args[0] == "pr":
             return json.dumps(self.pulls)
         if action == "comment":
@@ -69,6 +74,9 @@ class WithHub(unittest.TestCase):
         self.app = self.base / "app"
         self.app.mkdir()
         self.copy = self.base / "board.md"
+        no_chat = mock.patch.dict("os.environ", {"T3CODE_THREAD_ID": ""})
+        no_chat.start()
+        self.addCleanup(no_chat.stop)
         quick = mock.patch.object(board.time, "sleep")
         quick.start()
         self.addCleanup(quick.stop)
@@ -155,7 +163,8 @@ class Board(WithHub):
         self.stopped(board.need, self.app)
         board.new(self.app)
         self.assertEqual(board.need(self.app)["number"], 9)
-        self.assertEqual(self.hub.issues[9]["title"].split(" | ")[:2], ["BOARD", "app"])
+        self.assertEqual(self.hub.issues[9]["title"], "BOARD | app")
+        self.assertEqual(self.hub.pinned, 9)
 
     def test_two_new_boards_at_once_leave_one(self):
         self.use(FakeGitHub((3, "A normal job", "x")))
@@ -182,7 +191,7 @@ class Board(WithHub):
         with mock.patch.object(board, "APP", "meals"):
             self.assertIsNone(board.find(self.app))
             board.new(self.app)
-            self.assertEqual(self.hub.issues[9]["title"], "BOARD | app/meals | Start here: goal, doing now, next, done")
+            self.assertEqual(self.hub.issues[9]["title"], "BOARD | app/meals")
             self.assertEqual(board.need(self.app)["number"], 9)
 
     def settings(self, **what):
@@ -807,7 +816,7 @@ class Board(WithHub):
         self.assertEqual(precheck.on_board(self.app, "job/sails")[0][0], "LOOK")
         self.assertEqual(precheck.on_board(self.app, "job/sails", gate=True)[0][0], "FAIL")
         self.hub.issues.pop(5)
-        self.assertEqual(precheck.on_board(self.app, "job/sails", gate=True)[0][0], "LOOK")
+        self.assertEqual(precheck.on_board(self.app, "job/sails", gate=True)[0][0], "FAIL")
         with mock.patch.object(board, "gh", side_effect=SystemExit("offline")):
             self.assertEqual(precheck.on_board(self.app, "job/sails")[0][0], "LOOK")
 

@@ -5,7 +5,7 @@ For every agent, on every side. The app's own `AGENTS.md` wins where it differs,
 ## Your job
 - The owner talks to the Lead. Specialists report to the Lead and don't hand work to others.
 - Your job card is the whole job. Read it, your role file, the skills on its SKILLS line, and only the files or sections it names. Use those skills before you start the work they cover. If something's missing, ask the Lead one question; don't go exploring.
-- Get the latest first. Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing, and push before you stop.
+- Get the latest and read the board and job issue first. Confirm the Lead took the job. Work on the card's branch, inside its folders. Commit finished steps. Check the branch before pushing, and push before you stop.
 - Finished your part? `.team/run.cmd board.py --note JOB "what's done, commit, what wasn't tested"`, with JOB from your card. The Lead updates the board from it. Read-only roles put it in their answer.
 - Builders finish with `.team/run.cmd precheck.py --allow <your folders>` and fix what it finds.
 - Can't reach something your card needs? Say so in your answer; don't install it or work around it.
